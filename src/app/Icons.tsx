@@ -23,6 +23,8 @@ const PFADE = {
   lager: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 4.5v1.5M12 18v1.5M4.5 12h1.5M18 12h1.5',
   verbindung: 'M3 9h18v6H3zM8 9V6h8v3M8 15v3h8v-3M10 9v6',
   verformung: 'M3 8q9 9 18 0M3 8v4M21 8v4M1.5 12h3M19.5 12h3',
+  cad: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
+  fase: 'M4 20V9l5-5h11',
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
 } as const;
 

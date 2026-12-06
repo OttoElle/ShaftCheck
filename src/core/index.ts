@@ -13,3 +13,4 @@ export * from './pressverband';
 export * from './profilwelle';
 export * from './rwdr';
 export * from './verformung';
+export * from './profil';

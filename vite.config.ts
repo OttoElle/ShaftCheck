@@ -15,6 +15,8 @@ try {
 export default defineConfig({
   base: './',
   plugins: [react()],
+  // der CAD-Worker lädt OpenCascade per dynamischem Import nach
+  worker: { format: 'es' },
   define: {
     __VERSION__: JSON.stringify(version),
     __STAND__: JSON.stringify(stand),

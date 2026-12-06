@@ -2,8 +2,8 @@
  * Gemeinsame Bausteine aller Wellenzeichnungen (Wellenseite, Entwurf, Gestaltung, Nachweis): x-Bereich, Kontur mit
  * Übergangsradien, Mittellinie, Lagerzeichen und Kerbstellen-Tags. Jedes Modul setzt daraus seine Ebenen zusammen.
  */
-import type { ReactNode } from 'react';
-import { kontur, type Abschnitt } from '../core';
+import { useId, type ReactNode } from 'react';
+import { kontur, wellenprofil, type Abschnitt, type ProfilSegment } from '../core';
 import { entwurfBereich, type Welle } from './model';
 
 export type KonturStueck = ReturnType<typeof kontur>[number];
@@ -25,39 +25,37 @@ export function wellenBereich(p: Welle, weitere: number[] = []): [number, number
   return [lo, hi];
 }
 
-const uebergangsRadius = (a: Abschnitt) => Math.max(0, a.uebergang.r);
-
-/** Umriss der oberen Konturhälfte mit Übergangsradien, von der Mittellinie links bis zur Mittellinie rechts */
-export function konturPfad(k: KonturStueck[], X: (x: number) => number, Y: (r: number) => number): string {
-  if (!k.length) return '';
-  const P = (x: number, r: number) => `${X(x).toFixed(2)} ${Y(r).toFixed(2)}`;
-  let d = `M${P(k[0].x0, 0)} L${P(k[0].x0, k[0].dl / 2)}`;
-  k.forEach(({ abschnitt: a, x1, dr }, i) => {
-    const nk = k[i + 1];
-    const n = nk?.abschnitt;
-    const ra = dr / 2;
-    if (!n || nk.dl === dr || a.art === 'kegel' || n.art === 'kegel') {
-      d += ` L${P(x1, ra)}`;
-      if (!n) d += ` L${P(x1, 0)}`;
-      return;
+/** SVG-Pfad eines Profils (Linien und Bögen) in Zeichenkoordinaten */
+export function profilPfad(segmente: ProfilSegment[], X: (x: number) => number, Y: (r: number) => number): string {
+  if (!segmente.length) return '';
+  const P = ([x, r]: [number, number]) => `${X(x).toFixed(2)} ${Y(r).toFixed(2)}`;
+  let d = `M${P(segmente[0].a)}`;
+  for (const sg of segmente) {
+    if (sg.typ === 'linie') {
+      d += ` L${P(sg.b)}`;
+      continue;
     }
-    const rn = nk.dl / 2;
-    const r = Math.min(uebergangsRadius(a), Math.abs(rn - ra), Math.min(a.l, n.l));
-    const rx = Math.abs(X(r) - X(0));
-    // Bogenrichtung hängt davon ab, ob Y nach oben (obere Hälfte) oder unten (gespiegelt) zeigt
-    const sweep = Y(1) < Y(0) ? 0 : 1;
-    if (rn > ra) {
-      // Absatz nach oben: Kehle links der Stufe
-      d += ` L${P(x1 - r, ra)}`;
-      if (r > 0) d += ` A${rx.toFixed(2)} ${rx.toFixed(2)} 0 0 ${sweep} ${P(x1, ra + r)}`;
-      d += ` L${P(x1, rn)}`;
-    } else {
-      // Absatz nach unten: Kehle rechts der Stufe
-      d += ` L${P(x1, ra)} L${P(x1, rn + r)}`;
-      if (r > 0) d += ` A${rx.toFixed(2)} ${rx.toFixed(2)} 0 0 ${sweep} ${P(x1 + r, rn)}`;
-    }
-  });
+    // Drehsinn aus den drei Punkten in Zeichenkoordinaten (y nach unten: Kreuzprodukt > 0 = im Uhrzeigersinn)
+    const ax = X(sg.a[0]), ay = Y(sg.a[1]), dx = X(sg.durch[0]), dy = Y(sg.durch[1]), bx = X(sg.b[0]), by = Y(sg.b[1]);
+    const sweep = (dx - ax) * (by - dy) - (dy - ay) * (bx - dx) > 0 ? 1 : 0;
+    const rr = Math.abs(X(sg.r) - X(0));
+    d += ` A${rr.toFixed(2)} ${rr.toFixed(2)} 0 0 ${sweep} ${P(sg.b)}`;
+  }
   return d;
+}
+
+/** Umriss der oberen Konturhälfte mit Übergangsradien und Außenkanten, von der Mittellinie links bis zur Mittellinie rechts */
+export function konturPfad(k: KonturStueck[], X: (x: number) => number, Y: (r: number) => number): string {
+  return profilPfad(wellenprofil(k.map((s) => s.abschnitt)).segmente, X, Y);
+}
+
+/** Geschlossene Fläche der Kontur (zum Beschneiden der Füllungen an Fasen und Radien); halb = nur obere Hälfte */
+export function konturFlaeche(k: KonturStueck[], X: (x: number) => number, yM: number, s: number, halb?: boolean): string {
+  const seg = wellenprofil(k.map((st) => st.abschnitt)).segmente;
+  const oben = profilPfad(seg, X, (r) => yM - r * s);
+  if (halb) return `${oben} Z`;
+  const unten = profilPfad(seg, X, (r) => yM + r * s);
+  return `${oben} Z ${unten} Z`;
 }
 
 /**
@@ -80,11 +78,17 @@ export function WellenKontur(props: {
   const Yu = (r: number) => yM + r * s;
   const fill = props.fuellung ?? (() => 'var(--surface-2)');
   const w = props.strich ?? 1.2;
+  const clip = `kontur-${useId().replace(/:/g, '')}`;
   return (
     <g className="wellen-kontur">
+      <clipPath id={clip}>
+        <path d={konturFlaeche(k, X, yM, s, halb)} />
+      </clipPath>
+      <g clipPath={`url(#${clip})`}>
       {k.map(({ abschnitt: a, x0, x1, dl, dr }) => (
         <path key={a.id} d={`M${X(x0)} ${Yo(dl / 2)} L${X(x1)} ${Yo(dr / 2)} V${halb ? yM : Yu(dr / 2)} L${X(x0)} ${halb ? yM : Yu(dl / 2)} Z`} fill={fill(a)} stroke="none" />
       ))}
+      </g>
       {props.children}
       <path d={konturPfad(k, X, Yo)} fill="none" stroke="var(--text)" strokeWidth={w} />
       {!halb && <path d={konturPfad(k, X, Yu)} fill="none" stroke="var(--text)" strokeWidth={w} />}

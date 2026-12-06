@@ -15,7 +15,9 @@
     "@fontsource/ibm-plex-mono": "^5.2.7",
     "@fontsource/ibm-plex-sans": "^5.2.8",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "replicad": "^1.2.1",
+    "replicad-opencascadejs": "^1.2.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",

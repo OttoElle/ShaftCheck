@@ -13,7 +13,7 @@ von einem anderen übernimmt, ist im Feld gekennzeichnet.
 | **Entwurf** (optional) | Lagerstellen, Zahnräder, Kräfte und Momente mit zeitlichem Verlauf; Lagerkräfte, Schnittgrößenverläufe und Richtdurchmesser d′ nach Roloff/Matek |
 | **Lagerung** (optional) | Wälzlager A und B: Lebensdauer (DIN ISO 281) und statische Tragsicherheit (DIN ISO 76) |
 | **Verbindungen** (optional) | Welle-Nabe-Verbindungen: Passfeder (DIN 6892), Pressverband (DIN 7190-1), Profilwelle |
-| **Gestaltung** (optional) | Wellenabsätze mit Passfedern, Pressverbänden, Sicherungsringnuten, Querbohrungen, Gewinden und Bohrungen; daraus Kontur, Kerbstellen, glatte Stellen und Gestaltungshinweise; vorläufige Sicherheiten S_D/S_F je Stelle mit Entwurfslasten und Standardwerten (mit nötigem d bzw. r), Richtwerte d′ und di′max; Radial-Wellendichtringe (DIN 3760) |
+| **Gestaltung** (optional) | Wellenabsätze mit Passfedern, Pressverbänden, Sicherungsringnuten, Querbohrungen, Gewinden und Bohrungen; daraus Kontur, Kerbstellen, glatte Stellen und Gestaltungshinweise; vorläufige Sicherheiten S_D/S_F je Stelle mit Entwurfslasten und Standardwerten (mit nötigem d bzw. r), Richtwerte d′ und di′max; Radial-Wellendichtringe (DIN 3760); Fasen und Radien an Außenkanten; Export als STEP (AP242, mm) oder STL |
 | **Verformung** (optional) | Biegelinie, Durchbiegung und Neigung in den Lagern, Verdrehwinkel, biegekritische Drehzahl (Rayleigh) mit Zusatzmassen; Kontur aus der Gestaltung, Lager und Lasten aus dem Entwurf |
 | **Nachweis** | beliebig viele kritische Querschnitte, Schritt für Schritt nach DIN 743-1 bis -4; Geometrie aus der Gestaltung und Lasten aus dem Entwurf lassen sich übernehmen |
 
@@ -63,6 +63,7 @@ Jedes Modul baut aus denselben Teilen, statt eigene Lösungen einzuführen:
 | DIN 743-3 | Wechselfestigkeiten aus σB; Werkstoffkennwerte der Tabellen A.1 bis A.5 |
 | Entwurf | Balken auf zwei Lagern (zwei Ebenen, Axialkräfte mit Hebel), Zahnkräfte von Stirnrädern, Vergleichsmoment und Richtdurchmesser |
 | Gestaltung | Kontur aus Abschnitten, Übersetzung der Kerbstellen in die Kerbformen der DIN 743-2; Stellen außerhalb des Geltungsbereichs (Gewinde, innere Kerben, dünne Wand, Querbohrung in Hohlwelle, Grenzen der Formzahlgleichungen) erhalten den Status „nicht abgedeckt“ statt „erfüllt“ |
+| CAD-Export | Ein gemeinsames Wellenprofil aus Linien und Bögen (`src/core/profil.ts`) speist alle Skizzen und den Export. Der Volumenkörper entsteht im Browser mit [replicad](https://replicad.xyz) und OpenCascade (WebAssembly, LGPL-2.1), das erst beim ersten Export in einem Web Worker nachgeladen wird (`src/app/cad/`). Noch nicht enthalten: Passfedernuten, Querbohrungen, Längsnut im Gewinde, Profilwellen |
 | Verformung | Biegelinie abgesetzter Wellen in zwei Ebenen (numerische Integration von M/EI), Neigung, Verdrehwinkel, biegekritische Drehzahl nach Rayleigh |
 
 Zeit- und Betriebsfestigkeit (DIN 743-4) mit Lastkollektiv und Miner-Regel ist enthalten. Die Tests rechnen alle drei Beispiele aus DIN 743 Beiblatt 1:2024-07 nach.

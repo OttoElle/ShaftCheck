@@ -19,7 +19,7 @@ import { entwurfItems, entwurfKennwerte, istDynamisch, LAGE_TEXT, lagerMax, Verl
 import { diMaxFunktion, loeseEntwurf, querschnittListe } from './model';
 import { kerbTagStatus } from './pruefstellen';
 import { ART_LABEL, dStrichFunktion, WellenSkizze, zuDuenn } from './GestaltungView';
-import { bohrerwinkel, kontur, werteKollektivAus, WOEHLER_STANDARD } from '../core';
+import { aussenkanten, bohrerwinkel, kanteText, kontur, werteKollektivAus, WOEHLER_STANDARD } from '../core';
 import { ANORDNUNG_NAME, BAUART_NAME, KATALOGWERTE, S0_BETRIEB_NAME } from '../core';
 import { betriebsviskositaet, lagerErgebnis } from './lagerModel';
 import { lagerItems } from './LagerView';
@@ -488,6 +488,7 @@ export function Report({ projekt: p, onChange }: { projekt: Welle; onChange: (p:
 function GestaltungBericht({ p }: { p: Welle }) {
   const g = p.gestaltung!;
   const dStrich = dStrichFunktion(p);
+  const ak = aussenkanten(g.abschnitte);
   const stellen = kerbTagStatus(p);
   return (
     <section className="r-section">
@@ -495,7 +496,7 @@ function GestaltungBericht({ p }: { p: Welle }) {
       <WellenSkizze p={p} g={g} duenn={zuDuenn(g, dStrich)} dStrich={dStrich} diMax={diMaxFunktion(p)} />
       <table className="r-overview">
         <thead>
-          <tr><th>Abschnitt</th><th>Art</th><th className="num">x in mm</th><th className="num">d in mm</th><th>Übergang nach rechts</th></tr>
+          <tr><th>Abschnitt</th><th>Art</th><th className="num">x in mm</th><th className="num">d in mm</th><th>Übergang nach rechts</th><th>Kanten</th></tr>
         </thead>
         <tbody>
           {kontur(g.abschnitte).map(({ abschnitt: a, x0, x1, dl, dr }, i) => (
@@ -505,6 +506,7 @@ function GestaltungBericht({ p }: { p: Welle }) {
               <td className="num">{n(x0)} … {n(x1)}</td>
               <td className="num">{a.art === 'kegel' ? `${n(dl)} → ${n(dr)}` : n(a.d)}</td>
               <td>{i === g.abschnitte.length - 1 || a.art === 'kegel' ? '–' : a.uebergang.kind === 'freistich' ? `Freistich r = ${n(a.uebergang.r)}, t = ${n(a.uebergang.t)}` : `Radius r = ${n(a.uebergang.r)}`}</td>
+              <td>{[ak.get(a.id)?.links && a.kanten?.links && `links ${kanteText(a.kanten.links)}`, ak.get(a.id)?.rechts && a.kanten?.rechts && `rechts ${kanteText(a.kanten.rechts)}`].filter(Boolean).join(', ') || '–'}</td>
             </tr>
           ))}
         </tbody>

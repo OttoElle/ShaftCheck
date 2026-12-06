@@ -5,6 +5,7 @@
  * (DIN 743-2), damit ein Querschnitt sie direkt nachweisen kann.
  */
 import { DIN471_REGEL, DIN471_SCHWER } from './din471';
+import type { Kante } from './profil';
 import type { RwdrEingabe } from './rwdr';
 import type { Notch } from './types';
 
@@ -125,6 +126,8 @@ export interface Abschnitt {
   gewinde?: Gewinde;
   /** nur bei art 'dichtung': Radial-Wellendichtring nach DIN 3760 */
   rwdr?: RwdrEingabe;
+  /** Fase oder Radius an den Außenkanten (nur wirksam an Wellenenden und wo der Nachbar dünner ist); fehlt = scharfkantig */
+  kanten?: { links?: Kante; rechts?: Kante };
 }
 
 /** Bohrungsstufe von einem Wellenende aus: Innendurchmesser di über die Tiefe (gemessen vom Ende) */

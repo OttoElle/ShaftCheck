@@ -1,8 +1,8 @@
 /**
  * Gestaltung einer Welle: Abschnitte von links nach rechts, Skizze mit Mindestkontur und Kerbstellen.
  */
-import { useState, type ReactNode } from 'react';
-import { KEGEL_STEIL, kegelUebergang, profilBereich, profilAuslaufLinks, profilBeginn, abschnittsLaengeAendern, kegelWinkel, normiereKegel, neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
+import { useId, useState, type ReactNode } from 'react';
+import { KEGEL_STEIL, kegelUebergang, profilBereich, profilAuslaufLinks, profilBeginn, abschnittsLaengeAendern, kegelWinkel, normiereKegel, neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, aussenkanten, kanteText, kantenHinweise, faseVorschlag, type Kante, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
 import { fmt, fmtS } from './format';
 import { Explain, Hilfe } from './help';
@@ -38,6 +38,7 @@ import { lagersitz } from './lagerModel';
 import { Checkbox, Field, NochEinzugeben, NumberField, SelectField } from './ui';
 import { href } from './navigation';
 import { RZ_TABELLE } from './tabellen';
+import type { CadFormat } from './cad/auftrag';
 export { dStrichFunktion } from './model';
 import { istDynamisch, lagerMax } from './EntwurfView';
 import { RwdrPanel } from './RwdrPanel';
@@ -46,7 +47,7 @@ import type { Befund } from './befund';
 import { Ergebnis } from './ergebnis';
 import { kerbTagStatus, querschnittPruefstellen, type TagStatus } from './pruefstellen';
 import { mindestens, type Kriterium } from './kriterien';
-import { KerbTag, TagLegende, konturPfad, LagerZeichen, Mittellinie, wellenBereich, type KonturStueck } from './wellenZeichnung';
+import { KerbTag, TagLegende, konturFlaeche, konturPfad, LagerZeichen, Mittellinie, wellenBereich, type KonturStueck } from './wellenZeichnung';
 import { AlleKlappen, Bereiche, Kopf, useEingeklappt } from './bereiche';
 import { fuegeEin, Hinzufuegen, kopieName, ListenWerkzeug } from './liste';
 
@@ -184,7 +185,8 @@ export function GestaltungSeite(props: {
   const diMax = diMaxFunktion(p);
   const duenn = zuDuenn(g, dStrich);
   const laenge = g.abschnitte.reduce((s, a) => s + a.l, 0);
-  const hinweise = [...gestaltungshinweise(g.abschnitte, g.bohrungen), ...laengenHinweis(p, laenge)];
+  const hinweise = [...gestaltungshinweise(g.abschnitte, g.bohrungen), ...kantenHinweise(g.abschnitte, g.bohrungen), ...laengenHinweis(p, laenge)];
+  const kanten = aussenkanten(g.abschnitte);
 
   return (
     <section className="card">
@@ -200,6 +202,7 @@ export function GestaltungSeite(props: {
           </Explain>
 
           <WellenSkizze p={p} g={g} duenn={duenn} dStrich={dStrich} diMax={diMax} />
+          <CadLeiste name={p.name} g={g} onKantenFasen={() => setAbschnitte(kantenFasen(g.abschnitte, g.bohrungen))} />
 
           <Kopf id="aussen" titel="Außenkontur" info={`${g.abschnitte.length} Abschnitte · L = ${fmt(laenge)} mm`} />
           <AlleKlappen keys={g.abschnitte.map((a) => `abschnitt:${a.id}`)} />
@@ -234,6 +237,8 @@ export function GestaltungSeite(props: {
                 setAbschnitte([...g.abschnitte.slice(0, i + 1), neu, ...g.abschnitte.slice(i + 1)]);
               }}
               naechster={g.abschnitte[i + 1]}
+              kanteLinks={kanten.get(s.abschnitt.id)?.links ?? false}
+              kanteRechts={kanten.get(s.abschnitt.id)?.rechts ?? false}
               onKegel={(an, u) => {
                 const liste = u ? g.abschnitte.map((x) => (x.id === s.abschnitt.id ? { ...x, uebergang: u } : x)) : g.abschnitte;
                 setAbschnitte(kegelUebergang(liste, i, an, { id: uid(), name: abschnittName('kegel', liste) }));
@@ -584,6 +589,9 @@ function AbschnittZeile(props: {
   onDuplizieren: () => void;
   /** rechter Nachbar */
   naechster?: Abschnitt;
+  /** Außenkante links bzw. rechts (Wellenende oder dünnerer Nachbar): dort sind Fase oder Radius möglich */
+  kanteLinks: boolean;
+  kanteRechts: boolean;
   /** schrägen Übergang (Kegel) zum rechten Nachbarn einfügen oder entfernen */
   onKegel: (an: boolean, u?: Uebergang) => void;
   alle: Abschnitt[];
@@ -721,6 +729,8 @@ function AbschnittZeile(props: {
             )}
           </>
         )}
+        {props.kanteLinks && <KanteFeld seite="links" a={a} vorschlag={faseVorschlag(props.alle, a.id, 'links')} onChange={(kt) => set({ kanten: { ...a.kanten, links: kt } })} />}
+        {props.kanteRechts && <KanteFeld seite="rechts" a={a} vorschlag={faseVorschlag(props.alle, a.id, 'rechts')} onChange={(kt) => set({ kanten: { ...a.kanten, rechts: kt } })} />}
       </div>
       {a.art === 'gewinde' && (
         <div className="element-zeile">
@@ -993,15 +1003,112 @@ function lastBeschriftung(lasten: { id: string; x: number; name: string }[], X: 
     });
 }
 
-/** Radius des Übergangs zum rechten Nachbarn (Freistich vereinfacht als Radius) */
-/** Lage der Radienbeschriftung je Absatz */
+/** Alle freien Außenkanten mit der üblichen Fase versehen (vorhandene Kanten bleiben) */
+export function kantenFasen(abschnitte: Abschnitt[], bohrungen?: Bohrungen): Abschnitt[] {
+  const ak = aussenkanten(abschnitte);
+  const fase = (a: Abschnitt, seite: 'links' | 'rechts'): Kante | undefined => {
+    const b = faseVorschlag(abschnitte, a.id, seite, bohrungen);
+    return b ? { kind: 'fase', b } : undefined;
+  };
+  return abschnitte.map((a) => {
+    const m = ak.get(a.id);
+    if (!m || (!m.links && !m.rechts)) return a;
+    const links = a.kanten?.links ?? (m.links ? fase(a, 'links') : undefined);
+    const rechts = a.kanten?.rechts ?? (m.rechts ? fase(a, 'rechts') : undefined);
+    if (links === a.kanten?.links && rechts === a.kanten?.rechts) return a;
+    return { ...a, kanten: { links, rechts } };
+  });
+}
+
+/** Export der Welle als STEP oder STL und Schnellwahl für Fasen an allen Außenkanten */
+function CadLeiste({ name, g, onKantenFasen }: { name: string; g: Gestaltung; onKantenFasen: () => void }) {
+  const [laeuft, setLaeuft] = useState<CadFormat | null>(null);
+  const [fehler, setFehler] = useState<string>();
+  const freieKanten = kantenFasen(g.abschnitte, g.bohrungen).some((a, i) => a !== g.abschnitte[i]);
+  const exportieren = async (format: CadFormat) => {
+    setLaeuft(format);
+    setFehler(undefined);
+    try {
+      const { cadAuftrag, cadDateiname, cadExportieren, herunterladen } = await import('./cad/auftrag');
+      const blob = await cadExportieren(cadAuftrag(format, name, g.abschnitte, g.bohrungen));
+      herunterladen(blob, cadDateiname(name, format));
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLaeuft(null);
+    }
+  };
+  const leer = !g.abschnitte.length;
+  return (
+    <div className="cad-leiste">
+      <button onClick={() => exportieren('step')} disabled={leer || laeuft !== null} title="Volumenkörper als STEP (AP214, mm) für Creo, Onshape, SolidWorks …">
+        <Icon name="cad" /> {laeuft === 'step' ? 'STEP wird erzeugt …' : 'STEP'}
+      </button>
+      <button onClick={() => exportieren('stl')} disabled={leer || laeuft !== null} title="Dreiecksnetz als STL, z. B. für den 3D-Druck">
+        <Icon name="cad" /> {laeuft === 'stl' ? 'STL wird erzeugt …' : 'STL'}
+      </button>
+      {freieKanten && (
+        <button className="link" onClick={onKantenFasen} title="Wellenenden und Bundkanten ohne Angabe fasen: 1 bis 2 mm × 45° nach Durchmesser, an Schultern so klein, dass eine Anlagefläche bleibt">
+          <Icon name="fase" /> Außenkanten fasen
+        </button>
+      )}
+      <Explain title="Was exportiert wird">
+        <Hilfe
+          was="Die Welle der Gestaltung als Volumenkörper: Absätze, Kegel, Übergangsradien, Freistiche, umlaufende Nuten, Fasen und Radien an Außenkanten, Bohrungen von den Enden. Gewinde als Nennzylinder."
+          woher="Noch nicht enthalten: Passfedernuten, Querbohrungen, Längsnut im Gewinde und Profilwellen."
+          wofuer="Weiterkonstruieren im CAD (Creo, Onshape …). Beim ersten Export wird der CAD-Kern (OpenCascade, etwa 7 MB) nachgeladen, danach kommt er aus dem Browser-Cache."
+        />
+      </Explain>
+      {laeuft && <span className="hinweis-klein">Beim ersten Mal wird der CAD-Kern geladen, das dauert einige Sekunden.</span>}
+      {fehler && <span className="badge fail" title={fehler}>Export fehlgeschlagen: {fehler}</span>}
+    </div>
+  );
+}
+
+/** Fase oder Radius an einer Außenkante: Auswahl der Form und ein Maß (gemeinsam für Wellenenden und Bundkanten) */
+function KanteFeld({ seite, a, vorschlag, onChange }: { seite: 'links' | 'rechts'; a: Abschnitt; vorschlag?: number; onChange: (k: Kante | undefined) => void }) {
+  const kt = a.kanten?.[seite];
+  const wert = kt ? (kt.kind === 'fase' ? kt.b : kt.r) : (vorschlag ?? 0.5);
+  return (
+    <>
+      <SelectField
+        label={`Kante ${seite}`}
+        value={kt?.kind ?? 'scharf'}
+        options={[
+          { value: 'scharf', label: 'scharfkantig' },
+          { value: 'fase', label: 'Fase 45°' },
+          { value: 'radius', label: 'Radius' },
+        ]}
+        onChange={(kind) => onChange(kind === 'fase' ? { kind, b: wert } : kind === 'radius' ? { kind, r: wert } : undefined)}
+        hint={<Hilfe was={`Außenkante ${seite} (${seite === 'links' ? 'zum linken' : 'zum rechten'} Nachbarn oder Wellenende): Fase oder Rundung gegen scharfe Kanten und als Einführhilfe für Lager und Naben.`} woher="Üblich 1 × 45° bis Ø30, 1,5 × 45° bis Ø80, darüber 2 × 45°. An einer Anlageschulter kleiner als der Kantenabstand r_s des Lagers bzw. die Fase der Nabe." wofuer="Skizze und STEP-Export. Keine Kerbstelle im Nachweis; eine Fase verkleinert aber die Anlagefläche der Schulter." />}
+      />
+      {kt && (
+        <NumberField
+          label={kt.kind === 'fase' ? `Fase ${seite} b` : `Radius ${seite} r`}
+          unit="mm"
+          value={wert}
+          min={0}
+          onChange={(v) => onChange(kt.kind === 'fase' ? { ...kt, b: v } : { kind: 'radius', r: v })}
+          hint={<Hilfe woher={kt.kind === 'fase' ? 'Axiale Länge der Fase; die Fase läuft unter 45° zur Achse.' : 'Kantenrundung.'} />}
+        />
+      )}
+    </>
+  );
+}
+
+/** Beschriftete Radien der Skizze: Übergangsradien in der Kehle (R) und Fasen/Radien an Außenkanten */
 function radien(k: KonturStueck[]) {
-  const out: { id: string; x: number; y: number; r: number; links: boolean }[] = [];
-  k.forEach(({ abschnitt: a, x1, dr }, i) => {
+  const out: { id: string; x: number; y: number; txt: string; links: boolean; ende?: boolean }[] = [];
+  const ak = aussenkanten(k.map((s) => s.abschnitt));
+  k.forEach(({ abschnitt: a, x0, x1, dl, dr }, i) => {
     const n = k[i + 1]?.abschnitt;
+    const m = ak.get(a.id);
+        // Text nach außen, an den Wellenenden nach innen (sonst ragt er aus der Zeichnung)
+    if (m?.links && a.kanten?.links) out.push({ id: `${a.id}:kl`, x: x0, y: dl / 2, txt: kanteText(a.kanten.links), links: i > 0, ende: i === 0 });
+    if (m?.rechts && a.kanten?.rechts) out.push({ id: `${a.id}:kr`, x: x1, y: dr / 2, txt: kanteText(a.kanten.rechts), links: i === k.length - 1, ende: i === k.length - 1 });
     if (!n || k[i + 1].dl === dr || a.art === 'kegel' || n.art === 'kegel' || !(a.uebergang.r > 0)) return;
     const hoch = n.d > a.d;
-    out.push({ id: a.id, x: x1, y: Math.max(a.d, n.d) / 2, r: a.uebergang.r, links: hoch });
+    out.push({ id: a.id, x: x1, y: Math.max(a.d, n.d) / 2, txt: `R${fmt(a.uebergang.r)}`, links: hoch });
   });
   return out;
 }
@@ -1024,6 +1131,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; duenn: Set<string
   const basis = 60 + 18 * Math.max(0, ...lb.map((t) => t.r));
   const oben = basis + 40 + extra;
   const [hk, setHk] = useState<number | null>(null);
+  const clipId = `skizze-${useId().replace(/:/g, '')}`;
   // Halbschnitt: nur die obere Hälfte der Welle, die Mittellinie ist die Unterkante
   const yM = oben + (dmax / 2) * s + 8;
   // Maßketten unter der Mittellinie: Einzellängen und Gesamtlänge
@@ -1073,10 +1181,12 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; duenn: Set<string
   const rBelegt: { x: number; y: number; w: number; h: number }[] = [];
   const deckt = (a: { x: number; y: number; w: number; h: number }) => rBelegt.some((b) => a.x < b.x + b.w + 2 && b.x < a.x + a.w + 2 && a.y < b.y + b.h && b.y < a.y + a.h);
   const rTexte = radien(k).map((r) => {
-    const txt = `R${fmt(r.r)}`;
+    const txt = r.txt;
     const w = txt.length * 6.1 + 4;
     const lage = (links: boolean, hoch: number) => ({ x: X(r.x) + (links ? -6 - w : 6), y: Y(r.y) - 16 - hoch * 14, w, h: 13 });
-    const wahl = [lage(r.links, 0), lage(!r.links, 0), lage(r.links, 1), lage(!r.links, 1), lage(r.links, 2)].find((c) => !deckt(c)) ?? lage(r.links, 0);
+    // an den Wellenenden nur nach innen ausweichen, sonst ragt der Text aus der Zeichnung
+    const kandidaten = r.ende ? [lage(r.links, 0), lage(r.links, 1), lage(r.links, 2)] : [lage(r.links, 0), lage(!r.links, 0), lage(r.links, 1), lage(!r.links, 1), lage(r.links, 2)];
+    const wahl = kandidaten.find((c) => !deckt(c)) ?? lage(r.links, 0);
     rBelegt.push(wahl);
     return { id: r.id, txt, ...wahl };
   });
@@ -1095,10 +1205,13 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; duenn: Set<string
             <line x1="0" y1="0" x2="0" y2="6" stroke="var(--muted)" strokeWidth="1" />
           </pattern>
         </defs>
+          <clipPath id={clipId}>
+            <path d={konturFlaeche(k, X, yM, s, true)} />
+          </clipPath>
         {/* Abschnitte */}
         {k.map(({ abschnitt: a, x0, x1 }) => (
           <g key={a.id}>
-            <rect x={X(x0)} y={Y(a.d / 2)} width={(x1 - x0) * s} height={(a.d / 2) * s} fill={duenn.has(a.id) ? 'var(--fail-soft)' : 'var(--surface-2)'} />
+            <rect clipPath={`url(#${clipId})`} x={X(x0)} y={Y(a.d / 2)} width={(x1 - x0) * s} height={(a.d / 2) * s} fill={duenn.has(a.id) ? 'var(--fail-soft)' : 'var(--surface-2)'} />
             {a.elemente.map((el, j) => {
               if (el.kind === 'passfeder') {
                 const b0 = x0 + el.xRel;
