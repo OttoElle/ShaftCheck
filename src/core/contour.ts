@@ -218,11 +218,97 @@ export interface Kerbstelle {
   /** Innendurchmesser an der Kerbstelle (Hohlwelle), 0 bei Vollwelle */
   di: number;
   notch: Notch;
+  /** Grund, warum DIN 743 diese Stelle nicht abdeckt (Gewinde, innere Kerbe); das Ergebnis ist dann nur ein Anhalt */
+  grenze?: string;
+  /** Art der Stelle: Kerbe (Standard), glatte Stelle oder innere Kerbe der Bohrung */
+  art?: 'kerbe' | 'glatt' | 'bohrung';
 }
 
 export interface Gestaltungshinweis {
   abschnittId: string;
   text: string;
+}
+
+/** Außendurchmesser an der Stelle x (beim Kegel linear zwischen seinen Enden) */
+export function aussendurchmesserBei(k: Konturstueck[], x: number): number {
+  const s = k.find((st) => x >= st.x0 - 1e-9 && x <= st.x1 + 1e-9);
+  if (!s) return 0;
+  const l = s.x1 - s.x0;
+  return l > 0 ? s.dl + ((s.dr - s.dl) * (x - s.x0)) / l : s.dl;
+}
+
+/**
+ * Prüfkandidaten ohne Kerbe: je Abschnitt die glatte Stelle mit der größten Beanspruchung (außerhalb der Bereiche und Orte
+ * der Kerbstellen, die dort ohnehin ungünstiger sind) und die inneren Kerben der Bohrungen (Grund, Absätze).
+ * `beanspruchung(x, d, di)` bewertet eine Stelle (z. B. Nennvergleichsspannung); ohne Wert > 0 entsteht keine glatte Stelle.
+ */
+export function glatteStellen(
+  abschnitte: Abschnitt[],
+  beanspruchung: (x: number, d: number, di: number) => number,
+  bohrungen?: Bohrungen,
+  kerben: Kerbstelle[] = [],
+): Kerbstelle[] {
+  const k = kontur(abschnitte);
+  const laenge = k.length ? k[k.length - 1].x1 : 0;
+  const out: Kerbstelle[] = [];
+  // belegt: im Bereich einer Kerbe oder so nah an einer Kerbe mit gleichem oder kleinerem Durchmesser (bis d/2), dass
+  // diese bei praktisch gleichem Moment ohnehin ungünstiger ist
+  const belegt = (x: number, d: number) =>
+    kerben.some((ks) => {
+      const nah = ks.d <= d + 1e-9 ? Math.max(0.5, d / 2) : 0.5;
+      return ks.bereich ? x >= ks.bereich[0] - nah && x <= ks.bereich[1] + nah : Math.abs(x - ks.x) < nah;
+    });
+  for (const s of k) {
+    const a = s.abschnitt;
+    if (a.art === 'gewinde') continue;
+    let best: { x: number; v: number } | undefined;
+    for (let i = 0; i <= 40; i++) {
+      const x = s.x0 + ((s.x1 - s.x0) * i) / 40;
+      const d = aussendurchmesserBei(k, x);
+      if (belegt(x, d)) continue;
+      const di = innendurchmesserBei(bohrungen, laenge, x);
+      if (!(d > di)) continue;
+      const v = beanspruchung(x, d, di);
+      if (v > 1e-12 && (!best || v > best.v + 1e-12)) best = { x, v };
+    }
+    if (!best) continue;
+    out.push({
+      id: `${a.id}:glatt`,
+      name: `${a.name}: glatte Stelle`,
+      abschnittId: a.id,
+      x: best.x,
+      d: aussendurchmesserBei(k, best.x),
+      di: innendurchmesserBei(bohrungen, laenge, best.x),
+      notch: { kind: 'none' },
+      art: 'glatt',
+    });
+  }
+  // innere Kerben: Grund und Absätze der Bohrungen (nicht am anderen Wellenende einer Durchgangsbohrung)
+  for (const [seite, b] of [['links', bohrungen?.links], ['rechts', bohrungen?.rechts]] as const) {
+    if (!b) continue;
+    let t = 0;
+    b.stufen.forEach((st, i) => {
+      t += st.tiefe;
+      if (!(st.di > 0) || t >= laenge - 1e-6) return;
+      const x = seite === 'links' ? t : laenge - t;
+      const st2 = k.find((q) => x >= q.x0 - 1e-9 && x <= q.x1 + 1e-9);
+      const d = aussendurchmesserBei(k, x);
+      if (!st2 || !(d > st.di)) return;
+      const grund = i === b.stufen.length - 1;
+      out.push({
+        id: `bohrung:${seite}:${i}`,
+        name: `Bohrung ${seite}: ${grund ? 'Bohrungsgrund' : `Absatz in der Bohrung (d_i ${fmtZ(st.di)})`}`,
+        abschnittId: st2.abschnitt.id,
+        x,
+        d,
+        di: st.di,
+        notch: { kind: 'none' },
+        art: 'bohrung',
+        grenze: 'Innere Kerbe (Bohrungsgrund oder Absatz in der Bohrung): DIN 743 deckt sie nicht ab. Gerechnet ist nur die glatte Hohlwelle.',
+      });
+    });
+  }
+  return out.sort((u, v) => u.x - v.x);
 }
 
 /** Lage der Abschnitte entlang der Welle */
@@ -330,9 +416,10 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
       // D = Nenndurchmesser und r = Radius im Gewindegrund; die Längsnut für das Sicherungsblech als Nut im Kerndurchmesser.
       const P = a.gewinde?.P ?? wellenmutterSteigung(a.d);
       const d3 = kerndurchmesser(a.d, P);
-      out.push({ id: `${a.id}:gewinde`, name: `${a.name}: Gewindegrund M${fmtZ(a.d)}×${fmtZ(P)}`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: d3, notch: { kind: 'rundnut', D: a.d, r: gewindegrundRadius(P) } });
+      const grenze = 'Gewinde: DIN 743 enthält keine Kerbwirkungszahlen für Gewinde; ersatzweise als Rundnut im Kerndurchmesser gerechnet.';
+      out.push({ id: `${a.id}:gewinde`, name: `${a.name}: Gewindegrund M${fmtZ(a.d)}×${fmtZ(P)}`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: d3, notch: { kind: 'rundnut', D: a.d, r: gewindegrundRadius(P) }, grenze });
       if (a.gewinde?.laengsnut) {
-        out.push({ id: `${a.id}:sicherungsnut`, name: `${a.name}: Längsnut Sicherungsblech`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: d3, notch: { kind: 'passfeder', anzahl: 1 } });
+        out.push({ id: `${a.id}:sicherungsnut`, name: `${a.name}: Längsnut Sicherungsblech`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: d3, notch: { kind: 'passfeder', anzahl: 1 }, grenze: 'Längsnut im Gewinde: DIN 743 deckt sie nicht ab; ersatzweise als Passfedernut im Kerndurchmesser gerechnet.' });
       }
     }
     if (a.art === 'kegel' && i > 0 && i < k.length - 1 && s.dl !== s.dr && kegelWinkel(s.dl, s.dr, a.l) > KEGEL_STEIL) {

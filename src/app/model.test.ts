@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { beispielBasis, berechne, betriebFehler, betriebTeil4, ermuedung, kerbstellenStatus, querschnittListe, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, normiere, rechenEingabe, neuerEntwurf, neueWelle, wirksam } from './model';
-import { kerbstellen, type Abschnitt } from '../core';
+import { beispielBasis, berechne, betriebFehler, betriebTeil4, ermuedung, kerbstellenStatus, gestaltungGlatteStellen, querschnittAusKerbstelle, vorabAbhilfe, maxInnendurchmesser, diMaxFunktion, querschnittListe, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, normiere, rechenEingabe, neuerEntwurf, neueWelle, wirksam } from './model';
+import { kerbstellen, mindestdurchmesser, type Abschnitt } from '../core';
 
 /** Welle mit unvollständig gespeicherten Feldern */
 const v1Projekt = {
@@ -356,7 +356,44 @@ describe('Querschnittsliste und Kerbstellen-Status', () => {
     expect(st.filter((s) => s.status === 'angelegt')).toHaveLength(1);
     expect(st.filter((s) => s.status !== 'angelegt').every((s) => s.s === undefined || s.s > 0)).toBe(true);
     const streng = { ...p, nachweis: { ...p.nachweis, Smin: 50 } };
-    expect(kerbstellenStatus(streng).some((s) => s.status === 'kritisch')).toBe(true);
+    expect(kerbstellenStatus(streng).some((s) => s.status === 'nicht')).toBe(true);
+    const knapp = { ...p, nachweis: { ...p.nachweis, Smin: Math.min(...st.filter((s) => s.s !== undefined).map((s) => s.s!)) / 1.2 } };
+    expect(kerbstellenStatus(knapp).some((s) => s.status === 'kritisch')).toBe(true);
+  });
+  it('glatte Stellen: immer gerechnet, aufgeführt nur wenn knapp; Querschnitt daran trägt G', () => {
+    const p = beispielBasis();
+    const alle = gestaltungGlatteStellen(p);
+    expect(alle.length).toBeGreaterThan(0);
+    expect(alle.every((k) => k.notch.kind === 'none' && k.art === 'glatt')).toBe(true);
+    // mit üblichem S_min ist im Beispiel keine glatte Stelle knapp
+    expect(kerbstellenStatus(p).some((s) => s.k.art === 'glatt')).toBe(false);
+    const streng = { ...p, nachweis: { ...p.nachweis, Smin: 50 } };
+    const g = kerbstellenStatus(streng).filter((s) => s.k.art === 'glatt');
+    expect(g.length).toBe(alle.length);
+    expect(g.every((s) => s.kennung.startsWith('G') && s.status === 'nicht')).toBe(true);
+    const q = querschnittAusKerbstelle(p, alle[0], 9);
+    const mit = { ...p, querschnitte: [...p.querschnitte, q] };
+    expect(querschnittListe(mit).find((x) => x.q.id === q.id)?.kennung).toBe('G1');
+    expect(kerbstellenStatus(mit).find((s) => s.k.id === alle[0].id)?.status).toBe('angelegt');
+  });
+  it('Abhilfe: der vorgeschlagene Durchmesser erreicht S_min', () => {
+    const p = beispielBasis();
+    const st0 = kerbstellenStatus(p).filter((s) => s.s !== undefined);
+    const m = st0.reduce((a, b) => (b.s! < a.s! ? b : a));
+    const streng = { ...p, nachweis: { ...p.nachweis, Smin: m.s! * 1.3 } };
+    const st = kerbstellenStatus(streng).find((s) => s.k.id === m.k.id)!;
+    const h = vorabAbhilfe(streng, st);
+    expect(h.d).toBeGreaterThan(st.k.d);
+    const q = { ...querschnittAusKerbstelle(streng, { ...st.k, d: h.d!, notch: 'D' in st.k.notch ? { ...st.k.notch, D: st.k.notch.D + h.d! - st.k.d } : st.k.notch }, 1), geoQuelle: 'eigen' as const, kerbstelle: undefined, di: st.k.di };
+    const r = berechne(streng, q).result!;
+    expect(Math.min(ermuedung(r).S, r.SF)).toBeGreaterThanOrEqual(streng.nachweis.Smin * (1 - 1e-6));
+  });
+  it('di′max ist die Umkehrung von d′', () => {
+    const d = mindestdurchmesser(800, 60, 0.5);
+    expect(maxInnendurchmesser(800, 60, d)).toBeCloseTo(0.5 * d, 6);
+    expect(maxInnendurchmesser(800, 60, mindestdurchmesser(800, 60) * 0.99)).toBe(0);
+    const p = beispielBasis();
+    expect(diMaxFunktion(p)!(100)).toBeGreaterThan(0);
   });
 });
 

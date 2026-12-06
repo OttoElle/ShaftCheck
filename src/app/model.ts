@@ -18,6 +18,8 @@ import {
   type Abschnitt,
   type Kerbstelle,
   kerbstellen,
+  glatteStellen,
+  aussendurchmesserBei,
   groessterDurchmesser,
   findMaterial,
   WOEHLER_STANDARD,
@@ -33,7 +35,7 @@ import { neueLagerauslegung, type Lagerauslegung } from './lagerModel';
 import { neueVerbindung, type Verbindung } from './passfederModel';
 import { neueVerformung, type VerformungEinstellungen } from './verformungModel';
 import { bereinigeStandard, eintraege, ohne, type Standardwerte } from './standard';
-import { mindestens, type Kriterium } from './kriterien';
+import { mindestens, pruefung, type Kriterium } from './kriterien';
 
 export type BauteilArt = 'welle' | 'achse';
 
@@ -68,6 +70,8 @@ export interface Querschnitt {
   eigenerName?: boolean;
   /** Innendurchmesser aus der Gestaltung (nur im wirksamen Querschnitt gesetzt, sonst gilt der der Welle) */
   di?: number;
+  /** Fälle außerhalb von DIN 743 aus der Gestaltung (nur im wirksamen Querschnitt gesetzt) */
+  grenzen?: string[];
   d: number;
   notch: Notch;
   oberflaeche: Oberflaeche;
@@ -219,6 +223,8 @@ export interface EntwurfLoesung {
  */
 const entwurfCache = new WeakMap<Entwurf, { ergebnis?: EntwurfLoesung; fehler?: string }>();
 const kerbstellenCache = new WeakMap<Gestaltung, { entwurf?: Entwurf; kerbstellen: Kerbstelle[] }>();
+const glattCache = new WeakMap<Gestaltung, { entwurf?: Entwurf; art: BauteilArt; stellen: Kerbstelle[] }>();
+const vorabCache = new WeakMap<Welle, VorabStelle[]>();
 
 /** Löst den Entwurf; liefert bei ungültigen Eingaben eine Fehlermeldung */
 export function loeseEntwurf(e: Entwurf): { ergebnis?: EntwurfLoesung; fehler?: string } {
@@ -283,14 +289,29 @@ export function sigmaZulEntwurf(p: Welle, e: Entwurf): { sigmaBW: number; sigmaZ
 }
 
 /** Richtdurchmesser d' in mm aus den Schnittgrößen einer Stelle (mit KA-fachen Momenten) */
-export function richtdurchmesser(p: Welle, e: Entwurf, s: Schnittgroessen, a0: number): number {
-  const T = p.art === 'achse' ? 0 : s.T;
-  const Mv = vergleichsmoment(e.KA * s.Mb, e.KA * T, a0);
+export function richtdurchmesser(p: Welle, e: Entwurf, s: Schnittgroessen, a0: number, di = p.di): number {
+  const Mv = entwurfVergleichsmoment(p, e, s, a0);
   const { sigmaZul } = sigmaZulEntwurf(p, e);
   let da = mindestdurchmesser(Mv, sigmaZul);
   // Hohlwelle: k = di/da hängt von da ab, daher kurz iterieren
-  for (let i = 0; i < 30 && p.di > 0 && da > p.di; i++) da = mindestdurchmesser(Mv, sigmaZul, p.di / da) || da;
+  for (let i = 0; i < 30 && di > 0 && da > di; i++) da = mindestdurchmesser(Mv, sigmaZul, di / da) || da;
   return da;
+}
+
+/** Vergleichsmoment des Entwurfs an einer Stelle in Nm (mit K_A) */
+function entwurfVergleichsmoment(p: Welle, e: Entwurf, s: Schnittgroessen, a0: number): number {
+  const T = p.art === 'achse' ? 0 : s.T;
+  return vergleichsmoment(e.KA * s.Mb, e.KA * T, a0);
+}
+
+/**
+ * Größter zulässiger Innendurchmesser di′max bei gegebenem Außendurchmesser d (Gegenstück zu d′, gleiche Überschlagsrechnung):
+ * σv = 32·Mv·d / (π·(d⁴ − di⁴)) ≤ σzul. 0, wenn schon die Vollwelle die Grenze erreicht.
+ */
+export function maxInnendurchmesser(Mv: number, sigmaZul: number, d: number): number {
+  if (!(sigmaZul > 0) || !(d > 0)) return 0;
+  const r = d ** 4 - (32 * Math.abs(Mv) * 1000 * d) / (Math.PI * sigmaZul);
+  return r > 0 ? r ** 0.25 : 0;
 }
 
 // ---------- Gestaltung ----------
@@ -361,6 +382,45 @@ export function gestaltungKerbstellen(p: Welle): Kerbstelle[] {
   const ks = kerbstellen(g.abschnitte, mbFunktion(p), g.bohrungen);
   kerbstellenCache.set(g, { entwurf: p.entwurf, kerbstellen: ks });
   return ks;
+}
+
+/**
+ * Glatte Stellen (je Abschnitt die am höchsten beanspruchte Stelle ohne Kerbe) und innere Kerben der Bohrungen.
+ * Nur mit Entwurf, denn ohne Lasten lässt sich die ungünstigste Stelle nicht finden.
+ */
+export function gestaltungGlatteStellen(p: Welle): Kerbstelle[] {
+  const g = p.gestaltung;
+  const e = p.entwurf;
+  if (!g || !e) return [];
+  const c = glattCache.get(g);
+  if (c && c.entwurf === e && c.art === p.art) return c.stellen;
+  const l = loeseEntwurf(e).ergebnis;
+  let stellen: Kerbstelle[] = [];
+  if (l) {
+    // Nennvergleichsspannung (GEH) als Maß der Beanspruchung, größter Wert im Lastzyklus
+    const sv = (x: number, d: number, di: number) => {
+      const A = (Math.PI / 4) * (d ** 2 - di ** 2);
+      const Wb = (Math.PI / 32) * ((d ** 4 - di ** 4) / d);
+      return Math.max(
+        ...[l.spitze.amStelle(x), l.minus.amStelle(x)].map((q) => {
+          const sig = Math.abs(q.N) / A + (Math.abs(q.Mb) * 1000) / Wb;
+          const tau = p.art === 'achse' ? 0 : (Math.abs(q.T) * 1000) / (2 * Wb);
+          return Math.sqrt(sig ** 2 + 3 * tau ** 2);
+        }),
+      );
+    };
+    stellen = glatteStellen(g.abschnitte, sv, g.bohrungen, gestaltungKerbstellen(p));
+  }
+  glattCache.set(g, { entwurf: e, art: p.art, stellen });
+  return stellen;
+}
+
+/** alle Stellen der Gestaltung, an die sich ein Querschnitt hängen kann, mit ihrer Kennung (K… Kerbe, G… ohne Kerbe) */
+export function gestaltungStellen(p: Welle): { k: Kerbstelle; kennung: string }[] {
+  return [
+    ...gestaltungKerbstellen(p).map((k, i) => ({ k, kennung: `K${i + 1}` })),
+    ...gestaltungGlatteStellen(p).map((k, i) => ({ k, kennung: `G${i + 1}` })),
+  ];
 }
 
 export function deffAusGestaltung(g: Gestaltung): number {
@@ -663,14 +723,14 @@ export function entwurfsLasten(
 /** verknüpfte Kerbstelle eines Querschnitts, falls Geometrie aus der Gestaltung gewählt ist */
 export function verknuepfteKerbstelle(p: Welle, q: Querschnitt): Kerbstelle | undefined {
   if (q.geoQuelle !== 'gestaltung' || !p.gestaltung || !q.kerbstelle) return undefined;
-  return gestaltungKerbstellen(p).find((k) => k.id === q.kerbstelle);
+  return gestaltungKerbstellen(p).find((k) => k.id === q.kerbstelle) ?? gestaltungGlatteStellen(p).find((k) => k.id === q.kerbstelle);
 }
 
 /** Querschnitt mit der tatsächlich wirksamen Geometrie (Gestaltung) und den wirksamen Lasten (Entwurf) */
 export function wirksam(p: Welle, q: Querschnitt): Querschnitt {
   let r = q;
   const k = verknuepfteKerbstelle(p, q);
-  if (k) r = { ...r, d: k.d, di: k.di, notch: k.notch, x: k.x, oberflaeche: { Rz: rauheitFuer(p.gestaltung!.abschnitte, k) }, ...(q.eigenerName ? {} : { name: k.name }) };
+  if (k) r = { ...r, d: k.d, di: k.di, notch: k.notch, x: k.x, grenzen: k.grenze ? [k.grenze] : undefined, oberflaeche: { Rz: rauheitFuer(p.gestaltung!.abschnitte, k) }, ...(q.eigenerName ? {} : { name: k.name }) };
   if (r.lastQuelle !== 'entwurf') return r;
   const l = entwurfsLasten(p, r.x);
   if ('fehler' in l) return r;
@@ -682,15 +742,15 @@ export function wirksam(p: Welle, q: Querschnitt): Querschnitt {
  * (K1, K2 … wie in der Gestaltung), freie Querschnitte Q1, Q2 …
  */
 export function querschnittListe(p: Welle): { q: Querschnitt; w: Querschnitt; kennung: string }[] {
-  const ks = gestaltungKerbstellen(p);
+  const kennungen = new Map(gestaltungStellen(p).map(({ k, kennung }) => [k.id, kennung]));
   let frei = 0;
   const liste = p.querschnitte.map((q, i) => {
     const w = wirksam(p, q);
-    const ki = verknuepfteKerbstelle(p, q) ? ks.findIndex((k) => k.id === q.kerbstelle) : -1;
-    return { q, w, ki, i };
+    const kk = verknuepfteKerbstelle(p, q) ? kennungen.get(q.kerbstelle!) : undefined;
+    return { q, w, kk, i };
   });
   liste.sort((a, b) => (a.w.x ?? Infinity) - (b.w.x ?? Infinity) || a.i - b.i);
-  return liste.map(({ q, w, ki }) => ({ q, w, kennung: ki >= 0 ? `K${ki + 1}` : `Q${++frei}` }));
+  return liste.map(({ q, w, kk }) => ({ q, w, kennung: kk ?? `Q${++frei}` }));
 }
 
 /** Kennung (K… oder Q…) je Querschnitts-id */
@@ -715,27 +775,105 @@ export function querschnittAusKerbstelle(p: Welle, k: Kerbstelle, nr: number): Q
   return { ...q, standard: querschnittStandard(q) };
 }
 
-export type KerbStatus = 'angelegt' | 'kritisch' | 'offen';
+/** Vorprüfung: knapp unter diesem Vielfachen von S_min, glatte Stellen erscheinen erst darunter */
+export const VORAB_KNAPP = 1.5;
+/** innere Kerben (Bohrung) erscheinen schon unter diesem Vielfachen, weil ihre Kerbwirkung nicht gerechnet wird */
+export const VORAB_BOHRUNG = 2;
+
+export type KerbStatus = 'angelegt' | 'nicht' | 'kritisch' | 'offen';
+
+export interface VorabStelle {
+  k: Kerbstelle;
+  /** K… (Kerbe) oder G… (glatte Stelle, innere Kerbe) */
+  kennung: string;
+  /** Nummer der Kerbstelle (nur K) */
+  nr: number;
+  status: KerbStatus;
+  /** vorläufige Sicherheit min(S_Erm, S_F) mit Entwurfslasten und Standardwerten */
+  s?: number;
+  SD?: number;
+  SF?: number;
+  /** maßgebend: Ermüdung oder Fließen */
+  massgebend?: 'D' | 'F';
+  /** Gründe, warum DIN 743 die Stelle nicht abdeckt */
+  nichtAbgedeckt: string[];
+  q?: Querschnitt;
+}
+
+/** unverknüpfter Probequerschnitt an einer Stelle der Gestaltung, optional mit geändertem d bzw. r */
+function probeQuerschnitt(p: Welle, k: Kerbstelle, d = k.d, r?: number): Querschnitt {
+  const dd = d - k.d;
+  const n = k.notch;
+  const notch: Notch = 'D' in n ? { ...n, D: n.D + dd, ...(r !== undefined && 'r' in n ? { r } : {}) } : n;
+  return { ...querschnittAusKerbstelle(p, k, 0), geoQuelle: 'eigen', kerbstelle: undefined, d, di: k.di, notch, grenzen: k.grenze ? [k.grenze] : undefined };
+}
+
+/** vorläufige Sicherheiten einer Stelle (ohne Entwurf keine) */
+function vorabRechnung(p: Welle, k: Kerbstelle, d?: number, r?: number): { s: number; SD: number; SF: number; nichtAbgedeckt: string[] } | undefined {
+  if (!p.entwurf) return undefined;
+  const { result } = berechne(p, probeQuerschnitt(p, k, d, r));
+  if (!result) return undefined;
+  const SD = ermuedung(result).S;
+  const s = Math.min(SD, result.SF, result.SA ?? Infinity);
+  return Number.isFinite(s) ? { s, SD, SF: result.SF, nichtAbgedeckt: result.nichtAbgedeckt } : undefined;
+}
 
 /**
- * Status der Kerbstellen für die Übersicht: angelegt (Querschnitt vorhanden), kritisch (noch kein Querschnitt, vorläufige
- * Sicherheit mit Entwurfslasten und Rauheit nach Art unter 2·S_min) oder offen. s ist die vorläufige Sicherheit min(S_D, S_F).
+ * Vorprüfung aller Stellen der Gestaltung mit den Lasten aus dem Entwurf und den Standardwerten: Kerbstellen immer,
+ * glatte Stellen und innere Kerben nur, wenn sie knapp werden oder schon einen Querschnitt haben. Sortiert nach x.
+ * Status: angelegt (Querschnitt vorhanden), nicht (S < S_min), kritisch (knapp, S < 1,5·S_min) oder offen.
  */
-export function kerbstellenStatus(p: Welle): { k: Kerbstelle; nr: number; status: KerbStatus; s?: number; q?: Querschnitt }[] {
-  const ks = gestaltungKerbstellen(p);
-  return ks.map((k, i) => {
+export function kerbstellenStatus(p: Welle): VorabStelle[] {
+  const c = vorabCache.get(p);
+  if (c) return c;
+  const Smin = p.nachweis.Smin;
+  const out: VorabStelle[] = [];
+  gestaltungStellen(p).forEach(({ k, kennung }, i) => {
     const q = p.querschnitte.find((x) => x.geoQuelle === 'gestaltung' && x.kerbstelle === k.id);
-    if (q) return { k, nr: i + 1, status: 'angelegt' as const, q };
-    let s: number | undefined;
-    if (p.entwurf) {
-      const { result } = berechne(p, querschnittAusKerbstelle(p, k, 0));
-      if (result) {
-        const v = Math.min(ermuedung(result).S, result.SF);
-        if (Number.isFinite(v)) s = v;
-      }
-    }
-    return { k, nr: i + 1, status: s !== undefined && s < 2 * p.nachweis.Smin ? ('kritisch' as const) : ('offen' as const), s };
+    const v = vorabRechnung(p, k);
+    const status: KerbStatus = q ? 'angelegt' : v && v.s < Smin ? 'nicht' : v && v.s < VORAB_KNAPP * Smin ? 'kritisch' : 'offen';
+    if (!q && k.art === 'glatt' && status === 'offen') return;
+    if (!q && k.art === 'bohrung' && !(v && v.s < VORAB_BOHRUNG * Smin)) return;
+    out.push({
+      k,
+      kennung,
+      nr: i + 1,
+      status: status === 'offen' && k.art === 'bohrung' ? 'kritisch' : status,
+      s: v?.s,
+      SD: v?.SD,
+      SF: v?.SF,
+      massgebend: v ? (v.SD <= v.SF ? 'D' : 'F') : undefined,
+      nichtAbgedeckt: v?.nichtAbgedeckt ?? (k.grenze ? [k.grenze] : []),
+      q,
+    });
   });
+  out.sort((u, v) => u.k.x - v.k.x);
+  vorabCache.set(p, out);
+  return out;
+}
+
+/**
+ * Was hilft an einer Stelle mit zu kleiner vorläufiger Sicherheit: nötiger Durchmesser (Absatzhöhe bleibt) und, bei
+ * Absatz, Freistich und Rundnut, nötiger Radius bei gleichem Durchmesser. undefined, wenn auch das Dreifache nicht reicht.
+ */
+export function vorabAbhilfe(p: Welle, st: VorabStelle): { d?: number; r?: number } {
+  const ziel = p.nachweis.Smin;
+  const k = st.k;
+  const S = (d: number, r?: number) => vorabRechnung(p, k, d, r)?.s ?? 0;
+  const suche = (f: (x: number) => number, lo: number, hi: number) => {
+    if (f(hi) < ziel) return undefined;
+    for (let i = 0; i < 30; i++) {
+      const m = (lo + hi) / 2;
+      if (f(m) >= ziel) hi = m;
+      else lo = m;
+    }
+    return hi;
+  };
+  const d = suche((x) => S(x), k.d, 3 * k.d);
+  const n = k.notch;
+  let r: number | undefined;
+  if ((n.kind === 'absatz' || n.kind === 'freistich' || n.kind === 'rundnut') && n.D > k.d) r = suche((x) => S(k.d, x), n.r, (n.D - k.d) / 2);
+  return { d: d !== undefined ? Math.ceil(d * 2 - 1e-9) / 2 : undefined, r: r !== undefined ? Math.ceil(r * 10 - 1e-9) / 10 : undefined };
 }
 
 /** Fehler der Geometrieübernahme aus der Gestaltung */
@@ -766,6 +904,7 @@ export function rechenEingabe(p: Welle, qEingabe: Querschnitt): CrossSectionInpu
     loadCase: q.lastfall,
     Smin: p.nachweis.Smin,
     betrieb: betriebTeil4(p),
+    grenzen: q.grenzen,
   };
 }
 
@@ -786,6 +925,7 @@ export function querschnittKriterien(r: CrossSectionResult): Kriterium[] {
     mindestens(`Sicherheit gegen ${e.name}`, e.S, r.Smin, { ...o, quelle: e.ref }),
     mindestens('Sicherheit gegen bleibende Verformung', r.SF, r.Smin, { ...o, quelle: 'DIN 743-1, Gl. (25)' }),
     ...(r.SA !== undefined ? [mindestens('Sicherheit gegen Anriss der Randschicht', r.SA, r.Smin, { ...o, quelle: 'DIN 743-1, Gl. (28)' })] : []),
+    ...(r.nichtAbgedeckt.length ? [pruefung('Geltungsbereich DIN 743', true, `nicht abgedeckt: ${r.nichtAbgedeckt.join(' ')} Ergebnis nur als Anhalt, genauer z. B. mit FEM.`, true)] : []),
   ];
 }
 
@@ -1030,6 +1170,22 @@ export function dStrichFunktion(p: Welle): ((x: number) => number) | undefined {
   if (!e || !l) return undefined;
   return (x) => {
     const a0 = alpha0An(e, l, x);
-    return Math.max(richtdurchmesser(p, e, l.spitze.amStelle(x), a0), richtdurchmesser(p, e, l.minus.amStelle(x), a0));
+    const di = innendurchmesser(p, x);
+    return Math.max(richtdurchmesser(p, e, l.spitze.amStelle(x), a0, di), richtdurchmesser(p, e, l.minus.amStelle(x), a0, di));
+  };
+}
+
+/** größter zulässiger Innendurchmesser di′max(x) aus Entwurf und Außenkontur der Gestaltung */
+export function diMaxFunktion(p: Welle): ((x: number) => number) | undefined {
+  const e = p.entwurf;
+  const g = p.gestaltung;
+  const l = e ? loeseEntwurf(e).ergebnis : undefined;
+  if (!e || !l || !g?.abschnitte.length) return undefined;
+  const k = kontur(g.abschnitte);
+  const { sigmaZul } = sigmaZulEntwurf(p, e);
+  return (x) => {
+    const a0 = alpha0An(e, l, x);
+    const Mv = Math.max(entwurfVergleichsmoment(p, e, l.spitze.amStelle(x), a0), entwurfVergleichsmoment(p, e, l.minus.amStelle(x), a0));
+    return maxInnendurchmesser(Mv, sigmaZul, aussendurchmesserBei(k, x));
   };
 }

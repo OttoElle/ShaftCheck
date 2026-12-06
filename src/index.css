@@ -15,6 +15,8 @@
   --fail-soft: #fbeceb;
   --warn: #8a5a00;
   --warn-soft: #fdf4dc;
+  --na: #5b3f9e;
+  --na-soft: #efeaf8;
   --radius: 4px;
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: light;
@@ -79,6 +81,7 @@ th { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
 .badge { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
 .badge.ok { background: var(--ok-soft); color: var(--ok); }
 .badge.fail { background: var(--fail-soft); color: var(--fail); }
+.badge.na { background: var(--na-soft); color: var(--na); }
 
 
 .summary { display: flex; gap: 0.9rem; align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
@@ -186,6 +189,7 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 .r-fazit { font-weight: 600; padding: 0.4rem 0.6rem; border-radius: 4px; margin: 0.8rem 0; }
 .r-fazit.ok { background: #e3f4ea; color: #145c34; }
 .r-fazit.fail { background: #fdecea; color: #8c1d13; }
+.r-fazit.na { background: var(--na-soft); color: var(--na); }
 .r-notes { font-size: 12px; color: #444; padding-left: 1.1rem; }
 .r-footer { margin-top: 2rem; border-top: 1px solid #bbb; padding-top: 0.4rem; font-size: 11px; color: #666; }
 
@@ -439,17 +443,31 @@ sub, sup { line-height: 0; }
 .chart .marker-tag.nicht { fill: var(--fail-soft); stroke: var(--fail); stroke-width: 1.4; }
 .chart .marker-tag.unvollstaendig { stroke: var(--muted); stroke-width: 1.4; }
 .chart .marker-tag.kritisch { fill: #fdebd3; stroke: #c2410c; stroke-width: 1.2; stroke-dasharray: 3 2; }
+.chart .marker-tag.nichtAbgedeckt { fill: var(--na-soft); stroke: var(--na); stroke-width: 1.4; }
+.chart .marker-tag.vorab-nicht { fill: var(--fail-soft); stroke: var(--fail); stroke-width: 1.2; stroke-dasharray: 3 2; }
+.chart .marker-tag.vorab-na { fill: var(--na-soft); stroke: var(--na); stroke-width: 1.2; stroke-dasharray: 3 2; }
 .chart .marker-tag.offen { stroke-dasharray: 3 2; }
 .k-tag.erfuellt { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
 .k-tag.standard { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
 .k-tag.nicht { background: var(--fail-soft); border-color: var(--fail); color: var(--fail); }
 .k-tag.kritisch { background: #fdebd3; border-color: #c2410c; color: #9a3412; border-style: dashed; }
+.k-tag.nichtAbgedeckt { background: var(--na-soft); border-color: var(--na); color: var(--na); }
+.k-tag.vorab-nicht { background: var(--fail-soft); border-color: var(--fail); color: var(--fail); border-style: dashed; }
+.k-tag.vorab-na { background: var(--na-soft); border-color: var(--na); color: var(--na); border-style: dashed; }
+.vorab-chip { display: inline-flex; align-items: center; gap: 0.3rem; font-family: var(--mono); font-size: 0.75rem; padding: 0 0.4rem; height: 1.25rem; border: 1px dashed var(--muted); border-radius: 2px; color: var(--muted); white-space: nowrap; }
+.vorab-chip.vorab-nicht { border-color: var(--fail); color: var(--fail); background: var(--fail-soft); }
+.vorab-chip.kritisch { border-color: #c2410c; color: #9a3412; background: #fdebd3; }
+.vorab-chip.vorab-na { border-color: var(--na); color: var(--na); background: var(--na-soft); }
 .k-tag.offen { border-style: dashed; }
 .chart .q-marke { fill: var(--muted); }
 .chart .q-marke.erfuellt { fill: var(--ok); }
 .chart .q-marke.standard { fill: var(--warn); }
 .chart .q-marke.nicht { fill: var(--fail); }
+.chart .q-marke.nichtAbgedeckt { fill: var(--na); }
 .zeile-kritisch td { background: #fff7ed; }
+.zeile-nicht td { background: var(--fail-soft); }
+.massgebend-wert { font-weight: 700; }
+.na-text { color: var(--na); }
 .skizze-klick { cursor: pointer; }
 .skizze-klick:hover .marker-tag, .skizze-klick:focus .marker-tag { stroke-width: 2; }
 .nachweis-skizze { margin-bottom: 0.8rem; }
@@ -699,6 +717,7 @@ div.hint { margin: 0.35rem 0 0; }
 .auslastung-balken > span { display: block; height: 100%; border-radius: 3px; background: var(--muted); transition: width 0.3s; }
 .auslastung-balken.ok > span { background: var(--ok); }
 .auslastung-balken.zu-hoch > span { background: var(--fail); }
+.auslastung-balken.na > span { background: var(--na); }
 .wk-fuss { display: flex; align-items: center; gap: 0.6rem; border-top: 1px solid var(--border); padding-top: 0.45rem; margin-top: 0.1rem; }
 .wk-module { display: inline-flex; gap: 0.35rem; }
 .wk-module .an { color: var(--accent); } .wk-module .aus { color: var(--border-strong); }

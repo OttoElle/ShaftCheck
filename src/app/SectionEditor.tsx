@@ -8,7 +8,7 @@ import { KERB_BILD } from './Bilder';
 import { fmt } from './format';
 import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
 import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './Derived';
-import { Q_GEO_STD, Q_LAST_STD, Q_OFL_STD, berechne, deffWirksam, entwurfsLasten, geoFehler, gestaltungKerbstellen, verknuepfteKerbstelle, mittelAmplitude, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Welle, type Querschnitt } from './model';
+import { Q_GEO_STD, Q_LAST_STD, Q_OFL_STD, berechne, deffWirksam, entwurfsLasten, geoFehler, gestaltungKerbstellen, gestaltungStellen, verknuepfteKerbstelle, mittelAmplitude, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Welle, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
 import { LastverlaufDiagramme } from './Lastverlauf';
 import { Hinweise, Checkbox, HerkunftWahl, NochEinzugeben, NumberField, SelectField, StandardLeiste, StandardTag, Uebernommen } from './ui';
@@ -214,7 +214,8 @@ function GeometrieSchritt({ p, q, qw, set, std }: { p: Welle; q: Querschnitt; qw
 }
 
 function GeometrieAusGestaltung({ p, q, qw, set }: { p: Welle; q: Querschnitt; qw: Querschnitt; set: SetQ }) {
-  const ks = gestaltungKerbstellen(p);
+  const ks = gestaltungStellen(p).map(({ k }) => k);
+  const kennung = new Map(gestaltungStellen(p).map(({ k, kennung }) => [k.id, kennung]));
   const k = verknuepfteKerbstelle(p, q);
   const n = qw.notch;
   return (
@@ -222,7 +223,7 @@ function GeometrieAusGestaltung({ p, q, qw, set }: { p: Welle; q: Querschnitt; q
       <SelectField
         label="Kerbstelle"
         value={k?.id ?? ''}
-        options={[...(k ? [] : [{ value: '', label: 'bitte wählen' }]), ...ks.map((x) => ({ value: x.id, label: `${x.name} (x = ${fmt(x.x, 1)} mm)` }))]}
+        options={[...(k ? [] : [{ value: '', label: 'bitte wählen' }]), ...ks.map((x) => ({ value: x.id, label: `${kennung.get(x.id)} ${x.name} (x = ${fmt(x.x, 1)} mm)` }))]}
         onChange={(kerbstelle) => kerbstelle && set({ kerbstelle })}
       />
       {!k ? (

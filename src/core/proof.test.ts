@@ -73,3 +73,19 @@ it('Hinweis bei σB(d) > 2000 N/mm² (Gültigkeit von KF)', () => {
   );
   expect(r.notes.some((n) => n.text.includes('2000'))).toBe(true);
 });
+
+describe('Geltungsbereich: nicht abgedeckte Fälle', () => {
+  const last = { Mb: { m: 0, a: 200, max: 200 }, F: zero, Mt: zero };
+  it('Vollwelle mit Absatz ist abgedeckt', () => {
+    expect(berechneQuerschnitt(basis({ notch: { kind: 'absatz', D: 48, r: 2 }, loads: last })).nichtAbgedeckt).toEqual([]);
+  });
+  it('dünne Wand an einer Umlaufkerbe, Querbohrung in Hohlwelle, Grenzen von außen', () => {
+    expect(berechneQuerschnitt(basis({ di: 34, notch: { kind: 'absatz', D: 48, r: 2 }, loads: last })).nichtAbgedeckt).toHaveLength(1);
+    expect(berechneQuerschnitt(basis({ di: 10, notch: { kind: 'absatz', D: 48, r: 2 }, loads: last })).nichtAbgedeckt).toEqual([]);
+    expect(berechneQuerschnitt(basis({ di: 10, notch: { kind: 'querbohrung', dL: 6 }, loads: last })).nichtAbgedeckt).toHaveLength(1);
+    expect(berechneQuerschnitt(basis({ loads: last, grenzen: ['Gewinde'] })).nichtAbgedeckt).toEqual(['Gewinde']);
+  });
+  it('Formzahlgleichung außerhalb ihres Bereichs', () => {
+    expect(berechneQuerschnitt(basis({ notch: { kind: 'absatz', D: 48, r: 0.05 }, loads: last })).nichtAbgedeckt.length).toBeGreaterThan(0);
+  });
+});

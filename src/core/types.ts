@@ -114,10 +114,14 @@ export interface CrossSectionInput {
   Smin?: number;
   /** optional: Zeitfestigkeit oder Lastkollektiv nach DIN 743-4 */
   betrieb?: Betrieb;
+  /** von außen bekannte Fälle, die DIN 743 nicht abdeckt (z. B. Gewinde, innere Kerbe) */
+  grenzen?: string[];
 }
 
 /** Hinweis oder Warnung zur Berechnung */
 export interface Note {
   level: 'info' | 'warn';
   text: string;
+  /** Fall außerhalb des Geltungsbereichs der Norm: Ergebnis nur Anhalt, genauer z. B. mit FEM */
+  ausserhalb?: boolean;
 }

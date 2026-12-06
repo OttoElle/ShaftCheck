@@ -51,9 +51,10 @@ export function NachweisSkizze(props: { p: Welle; onOeffnen: (qid: string) => vo
       <svg className="chart" viewBox={`0 0 ${VB} ${hoehe}`} role="img" aria-label="Lage der Querschnitte">
         <WellenKontur k={k} X={X} yM={yM} s={s} halb strich={1} />
         <Mittellinie x1={X(lo) - 6} x2={X(hi) + 6} y={yM} />
-        {tags.map(({ k: kk, nr, status: st, tag, pruefstelle: ps, s: sv, q, px, r }) => {
+        {tags.map(({ k: kk, kennung, status: st, tag, pruefstelle: ps, s: sv, q, px, r, nichtAbgedeckt }) => {
           const y = 30 + (nReihen - 1 - r) * 20;
-          const titel = `K${nr} · ${kk.name}${st === 'angelegt' ? ` · ${STATUS_TEXT[tag as keyof typeof STATUS_TEXT]}${ps?.auslastung !== undefined && Number.isFinite(ps.auslastung) ? `, ${Math.round(100 * ps.auslastung)} %` : ''} (öffnen)` : sv !== undefined ? ` · S vorab ${fmtS(sv)}${st === 'kritisch' ? ', kritisch' : ''} (anlegen)` : ' (anlegen)'}`;
+          const vorab = st === 'nicht' ? ', unter S_min' : st === 'kritisch' ? ', knapp' : '';
+          const titel = `${kennung} · ${kk.name}${st === 'angelegt' ? ` · ${STATUS_TEXT[tag as keyof typeof STATUS_TEXT]}${ps?.auslastung !== undefined && Number.isFinite(ps.auslastung) ? `, ${Math.round(100 * ps.auslastung)} %` : ''} (öffnen)` : sv !== undefined ? ` · S vorab ${fmtS(sv)}${vorab}${nichtAbgedeckt.length ? ', nicht abgedeckt' : ''} (anlegen)` : ' (anlegen)'}`;
           return (
             <g
               key={kk.id}
@@ -68,14 +69,14 @@ export function NachweisSkizze(props: { p: Welle; onOeffnen: (qid: string) => vo
               }}
             >
               <title>{titel}</title>
-              <KerbTag x={px} y={y} yBis={yM} text={`K${nr}`} status={tag} />
+              <KerbTag x={px} y={y} yBis={yM} text={kennung} status={tag} />
             </g>
           );
         })}
         {tags
           .filter((t) => t.k.id === hk)
-          .map(({ k: kk, nr, px, r }) => (
-            <HoverEtikett key="hover" x={px} y={30 + (nReihen - 1 - r) * 20 - 22} text={`K${nr} · ${kk.name}`} vb={VB} />
+          .map(({ k: kk, kennung, px, r }) => (
+            <HoverEtikett key="hover" x={px} y={30 + (nReihen - 1 - r) * 20 - 22} text={`${kennung} · ${kk.name}`} vb={VB} />
           ))}
         {frei.map(({ q, w, kennung }) => (
           <g key={q.id} className="skizze-klick" role="button" tabIndex={0} onClick={() => props.onOeffnen(q.id)} onKeyDown={(e) => e.key === 'Enter' && props.onOeffnen(q.id)}>

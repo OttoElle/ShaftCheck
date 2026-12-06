@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bohrungsKontur, din471, gestaltungshinweise, kegelUebergang, profilBereich, profilBeginn, abschnittsLaengeAendern, kerbeEntschaerfen, radiusHinweis, groessterDurchmesser, innendurchmesserBei, kerbstellen, kontur, type Abschnitt } from './index';
+import { bohrungsKontur, din471, gestaltungshinweise, kegelUebergang, profilBereich, profilBeginn, abschnittsLaengeAendern, kerbeEntschaerfen, radiusHinweis, groessterDurchmesser, innendurchmesserBei, kerbstellen, glatteStellen, kontur, type Abschnitt } from './index';
 
 const ab = (id: string, d: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
   id,
@@ -263,5 +263,37 @@ describe('Profilwelle: Auslauf zur Wellenmitte', () => {
   it('meldet einen Auslauf, der über den Abschnitt ragt', () => {
     const w = [ab('A', 50, 200), ab('B', 40, 40, { elemente: [{ id: 'p', kind: 'keilwelle', profil: 'zahnwelle', xRel: 0, laenge: 40, df: 36, auslauf: 6 }] })];
     expect(gestaltungshinweise(w).some((h) => h.text.includes('hier links') && h.text.includes('6 mm'))).toBe(true);
+  });
+});
+
+describe('Glatte Stellen und innere Kerben', () => {
+  // Biegemoment wie ein Balken auf zwei Stützen mit Last in der Mitte (Maximum bei x = 100)
+  const mb = (x: number) => Math.max(0, 100 - Math.abs(x - 100));
+  const sv = (x: number, d: number, di: number) => (mb(x) * 32 * d) / (Math.PI * (d ** 4 - di ** 4));
+  it('wählt je Abschnitt die am höchsten beanspruchte Stelle außerhalb der Kerben', () => {
+    const w = [ab('A', 40, 60), ab('B', 30, 80), ab('C', 40, 60)];
+    const ks = kerbstellen(w);
+    const g = glatteStellen(w, sv, undefined, ks);
+    const b = g.find((k) => k.abschnittId === 'B')!;
+    expect(b.x).toBeCloseTo(100, 6);
+    expect(b).toMatchObject({ d: 30, di: 0, notch: { kind: 'none' }, art: 'glatt' });
+    // nicht auf einer Kerbe: die Absätze liegen bei 60 und 140
+    expect(g.every((k) => ks.every((kk) => Math.abs(kk.x - k.x) >= 0.5))).toBe(true);
+  });
+  it('Gewinde und Kerbbereiche zählen nicht als glatt', () => {
+    const w = [ab('A', 40, 200, { elemente: [{ id: 'pf', kind: 'passfeder', anzahl: 1, xRel: 0, laenge: 200 }] })];
+    expect(glatteStellen(w, sv, undefined, kerbstellen(w))).toHaveLength(0);
+  });
+  it('Bohrungsgrund und Absatz in der Bohrung als innere Kerben, nicht am anderen Ende einer Durchgangsbohrung', () => {
+    const w = [ab('A', 40, 200)];
+    const bo = { links: { stufen: [{ di: 20, tiefe: 30 }, { di: 10, tiefe: 40 }], grund: 'flach' as const } };
+    const g = glatteStellen(w, sv, bo, []).filter((k) => k.art === 'bohrung');
+    expect(g.map((k) => [k.x, k.di])).toEqual([[30, 20], [70, 10]]);
+    expect(g.every((k) => !!k.grenze)).toBe(true);
+    expect(glatteStellen(w, sv, { links: { stufen: [{ di: 20, tiefe: 200 }], grund: 'flach' } }, []).filter((k) => k.art === 'bohrung')).toHaveLength(0);
+  });
+  it('Gewinde ist als nicht abgedeckt gekennzeichnet', () => {
+    const ks = kerbstellen([ab('M', 30, 20, { art: 'gewinde', gewinde: { P: 1.5, laengsnut: true } }), ab('B', 40, 20)]);
+    expect(ks.filter((k) => k.id === 'M:gewinde' || k.id === 'M:sicherungsnut').map((k) => !!k.grenze)).toEqual([true, true]);
   });
 });

@@ -16,7 +16,8 @@ import { berechne, betriebTeil4, deffWirksam, ermuedung, geoFehler, lastFehler, 
 import { NotchSketch } from './Sketch';
 import { zahnkraefte } from '../core';
 import { entwurfItems, entwurfKennwerte, istDynamisch, LAGE_TEXT, lagerMax, Verlaeufe } from './EntwurfView';
-import { gestaltungKerbstellen, loeseEntwurf, querschnittListe } from './model';
+import { diMaxFunktion, loeseEntwurf, querschnittListe } from './model';
+import { kerbTagStatus } from './pruefstellen';
 import { ART_LABEL, dStrichFunktion, WellenSkizze, zuDuenn } from './GestaltungView';
 import { bohrerwinkel, kontur, werteKollektivAus, WOEHLER_STANDARD } from '../core';
 import { ANORDNUNG_NAME, BAUART_NAME, KATALOGWERTE, S0_BETRIEB_NAME } from '../core';
@@ -315,8 +316,8 @@ function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Welle; q: Querschnitt;
         </>
       )}
 
-      <p className={r.ok ? 'r-fazit ok' : 'r-fazit fail'}>
-        {r.ok ? 'Nachweis erfüllt' : 'Nachweis nicht erfüllt'}: <SymErm teil4={!!r.teil4} /> = {fmtS(ermuedung(r).S)}, S<sub>F</sub> = {fmtS(r.SF)}
+      <p className={!r.ok ? 'r-fazit fail' : r.nichtAbgedeckt.length ? 'r-fazit na' : 'r-fazit ok'}>
+        {!r.ok ? 'Nachweis nicht erfüllt' : r.nichtAbgedeckt.length ? 'Rechnerisch erfüllt, aber von DIN 743 nicht abgedeckt (nur Anhalt, genauer z. B. mit FEM)' : 'Nachweis erfüllt'}: <SymErm teil4={!!r.teil4} /> = {fmtS(ermuedung(r).S)}, S<sub>F</sub> = {fmtS(r.SF)}
         {r.SA !== undefined && <>, S<sub>A</sub> = {fmtS(r.SA)}</>} bei S<sub>min</sub> = {fmtS(r.Smin)}.
       </p>
       {r.notes.length > 0 && (
@@ -487,11 +488,11 @@ export function Report({ projekt: p, onChange }: { projekt: Welle; onChange: (p:
 function GestaltungBericht({ p }: { p: Welle }) {
   const g = p.gestaltung!;
   const dStrich = dStrichFunktion(p);
-  const ks = gestaltungKerbstellen(p);
+  const stellen = kerbTagStatus(p);
   return (
     <section className="r-section">
       <h2 className="r-h2">Gestaltung: Wellenabschnitte und Kerbstellen</h2>
-      <WellenSkizze p={p} g={g} ks={ks} duenn={zuDuenn(g, dStrich)} dStrich={dStrich} />
+      <WellenSkizze p={p} g={g} duenn={zuDuenn(g, dStrich)} dStrich={dStrich} diMax={diMaxFunktion(p)} />
       <table className="r-overview">
         <thead>
           <tr><th>Abschnitt</th><th>Art</th><th className="num">x in mm</th><th className="num">d in mm</th><th>Übergang nach rechts</th></tr>
@@ -517,18 +518,27 @@ function GestaltungBericht({ p }: { p: Welle }) {
           </p>
         );
       })}
-      {ks.length > 0 && (
+      {stellen.length > 0 && (
         <table className="r-overview" style={{ marginTop: '1rem' }}>
           <thead>
-            <tr><th>Nr.</th><th>Kerbstelle</th><th>Kerbform</th><th className="num">x in mm</th><th className="num">d in mm</th><th className="num">d<sub>i</sub> in mm</th></tr>
+            <tr><th>Nr.</th><th>Stelle</th><th>Kerbform</th><th className="num">x in mm</th><th className="num">d in mm</th><th className="num">d<sub>i</sub> in mm</th>{p.entwurf && <><th className="num">S<sub>D</sub> vorab</th><th className="num">S<sub>F</sub> vorab</th></>}</tr>
           </thead>
           <tbody>
-            {ks.map((k, i) => (
-              <tr key={k.id}><td>K{i + 1}</td><td>{k.name}</td><td>{kerbLabel(k.notch.kind)}</td><td className="num">{n(k.x)}</td><td className="num">{n(k.d)}</td><td className="num">{k.di > 0 ? n(k.di) : '–'}</td></tr>
+            {stellen.map((st) => (
+              <tr key={st.k.id}>
+                <td>{st.kennung}</td>
+                <td>{st.k.name}{st.nichtAbgedeckt.length > 0 && <> (nicht von DIN 743 abgedeckt)</>}</td>
+                <td>{st.k.art === 'glatt' ? 'ohne Kerbe' : st.k.art === 'bohrung' ? 'innere Kerbe' : kerbLabel(st.k.notch.kind)}</td>
+                <td className="num">{n(st.k.x)}</td>
+                <td className="num">{n(st.k.d)}</td>
+                <td className="num">{st.k.di > 0 ? n(st.k.di) : '–'}</td>
+                {p.entwurf && <><td className="num">{st.SD !== undefined ? fmtS(st.SD) : '–'}</td><td className="num">{st.SF !== undefined ? fmtS(st.SF) : '–'}</td></>}
+              </tr>
             ))}
           </tbody>
         </table>
       )}
+      {p.entwurf && stellen.length > 0 && <p className="r-muted">Vorab: vorläufige Sicherheiten mit Entwurfslasten und Standardwerten; verbindlich ist der Nachweis. G = glatte Stelle oder innere Kerbe, nur aufgeführt, wenn knapp.</p>}
       {g.abschnitte.filter((a) => a.art === 'dichtung').map((a) => (
         <RwdrBericht key={a.id} a={a} n={p.drehzahl ?? 0} />
       ))}

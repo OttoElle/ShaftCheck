@@ -15,8 +15,11 @@ import {
   rauheitAbschnitt,
   deffWirksam,
   dStrichFunktion,
+  diMaxFunktion,
   entwurfBereich,
   gestaltungKerbstellen,
+  vorabAbhilfe,
+  VORAB_KNAPP,
   loeseEntwurf,
   mbFunktion,
   neueGestaltung,
@@ -41,7 +44,8 @@ import { RwdrPanel } from './RwdrPanel';
 import { HoverEtikett, tagReihen } from './skizzeTags';
 import type { Befund } from './befund';
 import { Ergebnis } from './ergebnis';
-import { kerbTagStatus, querschnittPruefstellen } from './pruefstellen';
+import { kerbTagStatus, querschnittPruefstellen, type TagStatus } from './pruefstellen';
+import { mindestens, type Kriterium } from './kriterien';
 import { KerbTag, TagLegende, konturPfad, LagerZeichen, Mittellinie, wellenBereich, type KonturStueck } from './wellenZeichnung';
 import { AlleKlappen, Bereiche, Kopf, useEingeklappt } from './bereiche';
 import { fuegeEin, Hinzufuegen, kopieName, ListenWerkzeug } from './liste';
@@ -175,7 +179,9 @@ export function GestaltungSeite(props: {
   const setG = (neu: Gestaltung) => set({ gestaltung: neu });
   const setAbschnitte = (abschnitte: Abschnitt[]) => setG({ ...g, abschnitte: normiereKegel(abschnitte) });
   const ks = gestaltungKerbstellen(p);
+  const stellen = kerbTagStatus(p);
   const dStrich = dStrichFunktion(p);
+  const diMax = diMaxFunktion(p);
   const duenn = zuDuenn(g, dStrich);
   const laenge = g.abschnitte.reduce((s, a) => s + a.l, 0);
   const hinweise = [...gestaltungshinweise(g.abschnitte, g.bohrungen), ...laengenHinweis(p, laenge)];
@@ -188,11 +194,12 @@ export function GestaltungSeite(props: {
             Die Welle wird von links nach rechts aus Abschnitten zusammengesetzt. Jeder Abschnitt hat einen Durchmesser, eine Länge
             und einen Übergang zum rechten Nachbarn. Die Lage x ergibt sich aus den Längen und beginnt am linken Wellenende, so wie im
             Entwurf. Aus Übergängen und Elementen (Nuten, Bohrungen, Pressverbände) leitet das Tool die Kerbstellen ab, die
-            nachgewiesen werden sollten. Liegt ein Entwurf vor, zeigt die Skizze die Mindestkontur ±d′/2 und markiert Abschnitte, die
-            dünner sind.
+            nachgewiesen werden sollten. Liegt ein Entwurf vor, zeigt die Skizze die Mindestkontur d′/2 (bei Bohrungen auch die
+            größte Bohrung di′max/2) und rechnet jede Kerbstelle und die am höchsten beanspruchte glatte Stelle jedes Abschnitts
+            vorläufig mit den Standardwerten durch. Die vorläufige Sicherheit steht am Abschnitt; verbindlich ist erst der Nachweis.
           </Explain>
 
-          <WellenSkizze p={p} g={g} ks={ks} duenn={duenn} dStrich={dStrich} />
+          <WellenSkizze p={p} g={g} duenn={duenn} dStrich={dStrich} diMax={diMax} />
 
           <Kopf id="aussen" titel="Außenkontur" info={`${g.abschnitte.length} Abschnitte · L = ${fmt(laenge)} mm`} />
           <AlleKlappen keys={g.abschnitte.map((a) => `abschnitt:${a.id}`)} />
@@ -206,7 +213,8 @@ export function GestaltungSeite(props: {
               dr={s.dr}
               info={abschnittInfo(p, s.abschnitt)}
               dStrichMax={dStrichMax(s.x0, s.x0 + s.abschnitt.l, dStrich)}
-              kerben={ks.map((k, j) => ({ k, nr: j + 1 })).filter(({ k }) => k.abschnittId === s.abschnitt.id)}
+              kerben={stellen.filter((st) => st.k.abschnittId === s.abschnitt.id)}
+              Smin={p.nachweis.Smin}
               hinweise={hinweise.filter((h) => h.abschnittId === s.abschnitt.id).map((h) => h.text)}
               letzter={i === g.abschnitte.length - 1}
               duenn={duenn.has(s.abschnitt.id)}
@@ -271,15 +279,15 @@ export function GestaltungSeite(props: {
           />
 
           <Kopf id="innen" titel="Innenkontur" info={g.bohrungen?.links || g.bohrungen?.rechts ? 'Bohrungen' : 'Vollwelle'} />
-          <BohrungenEditor g={g} laenge={laenge} onChange={(bohrungen) => setG({ ...g, bohrungen })} />
+          <BohrungenEditor g={g} laenge={laenge} diMax={diMax} onChange={(bohrungen) => setG({ ...g, bohrungen })} />
 
           <NochEinzugeben meldungen={hinweise.filter((h) => !h.abschnittId).map((h) => h.text)} />
 
-          <Kopf titel="Kerbstellen" info={`${ks.length} Kerbstellen`} />
-          <Kerbstellen p={p} ks={ks} onAnlegen={props.onQuerschnittAnlegen} onOeffnen={props.onQuerschnittOeffnen} />
+          <Kopf titel="Kerbstellen" info={`${ks.length} Kerbstellen${stellen.length > ks.length ? ` · ${stellen.length - ks.length} glatte Stellen` : ''}`} />
+          <Kerbstellen p={p} onAnlegen={props.onQuerschnittAnlegen} onOeffnen={props.onQuerschnittOeffnen} />
 
           <Kopf titel="Ergebnis" />
-          <Ergebnis kriterien={[]} befunde={gestaltungBefunde(p, g, duenn, dStrich)} berechnet={<DerivedBar items={gestaltungItems(p, g, ks, duenn)} />} />
+          <Ergebnis kriterien={vorabKriterien(p)} befunde={[...vorabBefunde(p), ...gestaltungBefunde(p, g, duenn, dStrich), ...bohrungBefunde(p, g, diMax)]} berechnet={<DerivedBar items={gestaltungItems(p, g, ks, duenn)} />} />
           </Bereiche>
         </div>
     </section>
@@ -299,7 +307,7 @@ function gestaltungItems(p: Welle, g: Gestaltung, ks: Kerbstelle[], duenn: Set<s
   ];
 }
 
-function BohrungenEditor({ g, laenge, onChange }: { g: Gestaltung; laenge: number; onChange: (b: Bohrungen) => void }) {
+function BohrungenEditor({ g, laenge, diMax, onChange }: { g: Gestaltung; laenge: number; diMax?: (x: number) => number; onChange: (b: Bohrungen) => void }) {
   const b = g.bohrungen ?? {};
   const dKlein = Math.min(...g.abschnitte.map((a) => a.d), 40);
   const seite = (key: 'links' | 'rechts', titel: string) => {
@@ -316,9 +324,20 @@ function BohrungenEditor({ g, laenge, onChange }: { g: Gestaltung; laenge: numbe
         </div>
         {bo && (
           <>
-            {bo.stufen.map((st, j) => (
+            {bo.stufen.map((st, j) => {
+              const t0 = bo.stufen.slice(0, j).reduce((sum, x) => sum + x.tiefe, 0);
+              const m = diMax ? stufeDiMax(diMax, key, laenge, t0, st.tiefe) : undefined;
+              const zuGross = m !== undefined && st.di > m + 1e-6;
+              return (
               <div className="grid three" key={j}>
-                <NumberField label={<>Stufe {j + 1}: Innendurchmesser d<sub>i</sub></>} unit="mm" value={st.di} min={0} onChange={(di) => setBo({ ...bo, stufen: bo.stufen.map((x, k) => (k === j ? { ...x, di } : x)) })} />
+                <NumberField
+                  label={<>Stufe {j + 1}: Innendurchmesser d<sub>i</sub>{m !== undefined ? <span className={zuGross ? 'label-zusatz error' : 'label-zusatz'}> d<sub>i</sub>′<sub>max</sub> = {fmt(m, 1)}</span> : null}</>}
+                  unit="mm"
+                  value={st.di}
+                  min={0}
+                  onChange={(di) => setBo({ ...bo, stufen: bo.stufen.map((x, k) => (k === j ? { ...x, di } : x)) })}
+                  hint={<Hilfe was="Durchmesser der Bohrung in dieser Stufe." wofuer={<>Querschnittswerte an jeder Stelle. d<sub>i</sub>′<sub>max</sub>: größte Bohrung nach der Überschlagsrechnung des Entwurfs (wie d′, nur innen); maßgebend ist die vorläufige Sicherheit.</>} />}
+                />
                 <NumberField label="Tiefe der Stufe" unit="mm" value={st.tiefe} min={0} onChange={(tiefe) => setBo({ ...bo, stufen: bo.stufen.map((x, k) => (k === j ? { ...x, tiefe } : x)) })} hint={j === 0 ? `ab dem ${key === 'links' ? 'linken' : 'rechten'} Wellenende` : 'anschließend an die vorige Stufe'} />
                 {bo.stufen.length > 1 ? (
                   <div className="field stufe-weg">
@@ -326,7 +345,8 @@ function BohrungenEditor({ g, laenge, onChange }: { g: Gestaltung; laenge: numbe
                   </div>
                 ) : <div />}
               </div>
-            ))}
+              );
+            })}
             <div className="grid three">
               <SelectField
                 label="Bohrungsgrund"
@@ -367,47 +387,52 @@ function BohrungenEditor({ g, laenge, onChange }: { g: Gestaltung; laenge: numbe
   );
 }
 
-/** neuer Querschnitt, verknüpft mit einer Kerbstelle der Gestaltung */
-function Kerbstellen(props: { p: Welle; ks: Kerbstelle[]; onAnlegen: (qs: Querschnitt[]) => void; onOeffnen: (id: string) => void }) {
-  const { p, ks } = props;
-  const frei = ks.filter((k) => !p.querschnitte.some((q) => q.geoQuelle === 'gestaltung' && q.kerbstelle === k.id));
-  const status = kerbTagStatus(p);
+/** Kerbstellen und knappe glatte Stellen mit vorläufigen Sicherheiten; Querschnitt anlegen oder öffnen */
+function Kerbstellen(props: { p: Welle; onAnlegen: (qs: Querschnitt[]) => void; onOeffnen: (id: string) => void }) {
+  const { p } = props;
+  const stellen = kerbTagStatus(p);
+  const frei = stellen.filter((st) => !st.q);
   const mb = mbFunktion(p);
-  const hohl = ks.some((k) => k.di > 0);
-  if (ks.length === 0) return <p className="hint">Keine Kerbstellen: Die Welle hat keine Übergänge und keine Elemente.</p>;
+  const hohl = stellen.some((st) => st.k.di > 0);
+  if (stellen.length === 0) return <p className="hint">Keine Kerbstellen: Die Welle hat keine Übergänge und keine Elemente.</p>;
   return (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
             <th>Nr.</th>
-            <th>Kerbstelle</th>
+            <th>Stelle</th>
             <th>Kerbform</th>
             <th className="num">x in mm</th>
             <th className="num">d in mm</th>
             {hohl && <th className="num">d<sub>i</sub> in mm</th>}
             {mb && <th className="num">M<sub>b</sub> in Nm</th>}
-            {p.entwurf && <th className="num" title="vorläufige Sicherheit min(S_D, S_F) mit Entwurfslasten und Rauheit nach Art">S vorab</th>}
+            {p.entwurf && <th className="num" title="vorläufige Sicherheit gegen Ermüdung mit Entwurfslasten und Standardwerten">S<sub>D</sub> vorab</th>}
+            {p.entwurf && <th className="num" title="vorläufige Sicherheit gegen bleibende Verformung mit Entwurfslasten und Standardwerten">S<sub>F</sub> vorab</th>}
             <th>Querschnitt</th>
           </tr>
         </thead>
         <tbody>
-          {ks.map((k, i) => {
-            const qi = p.querschnitte.findIndex((q) => q.geoQuelle === 'gestaltung' && q.kerbstelle === k.id);
-            const st = status[i];
+          {stellen.map((st) => {
+            const k = st.k;
+            const zeile = st.status === 'nicht' ? 'zeile-nicht' : st.status === 'kritisch' ? 'zeile-kritisch' : undefined;
             return (
-              <tr key={k.id} className={st?.status === 'kritisch' ? 'zeile-kritisch' : undefined}>
-                <td><span className={`k-tag ${st?.tag ?? ''}`}>K{i + 1}</span></td>
-                <td>{k.name}</td>
-                <td>{kerbLabel(k.notch.kind)}</td>
+              <tr key={k.id} className={zeile}>
+                <td><span className={`k-tag ${st.tag}`}>{st.kennung}</span></td>
+                <td>
+                  {k.name}
+                  {st.nichtAbgedeckt.length > 0 && <div className="hint na-text" title={st.nichtAbgedeckt.join(' ')}>nicht abgedeckt: {st.nichtAbgedeckt[0]}</div>}
+                </td>
+                <td>{k.art === 'glatt' ? 'ohne Kerbe' : k.art === 'bohrung' ? 'innere Kerbe' : kerbLabel(k.notch.kind)}</td>
                 <td className="num">{fmt(k.x, 1)}</td>
                 <td className="num">{fmt(k.d)}</td>
                 {hohl && <td className="num">{k.di > 0 ? fmt(k.di) : '–'}</td>}
                 {mb && <td className="num">{fmt(mb(k.x), 1)}</td>}
-                {p.entwurf && <td className="num">{st?.s !== undefined ? fmtS(st.s) : '–'}</td>}
+                {p.entwurf && <td className={st.massgebend === 'D' ? 'num massgebend-wert' : 'num'}>{st.SD !== undefined ? fmtS(st.SD) : '–'}</td>}
+                {p.entwurf && <td className={st.massgebend === 'F' ? 'num massgebend-wert' : 'num'}>{st.SF !== undefined ? fmtS(st.SF) : '–'}</td>}
                 <td>
-                  {qi >= 0 ? (
-                    <button className="link" onClick={() => props.onOeffnen(p.querschnitte[qi].id)}>
+                  {st.q ? (
+                    <button className="link" onClick={() => props.onOeffnen(st.q!.id)}>
                       <Icon name="oeffnen" /> Querschnitt öffnen
                     </button>
                   ) : (
@@ -421,15 +446,126 @@ function Kerbstellen(props: { p: Welle; ks: Kerbstelle[]; onAnlegen: (qs: Quersc
           })}
         </tbody>
       </table>
+      {p.entwurf && (
+        <p className="hint">
+          Vorab: Lasten aus dem Entwurf, Rauheit nach Art und die übrigen Standardwerte. Glatte Stellen (G) stehen nur hier, wenn ihre
+          Sicherheit unter {fmt(VORAB_KNAPP)}·S<sub>min</sub> liegt; innere Kerben der Bohrung schon früher, weil DIN 743 sie nicht erfasst.
+        </p>
+      )}
       {frei.length > 1 && (
         <div className="fold-actions">
-          <button onClick={() => props.onAnlegen(frei.map((k, n) => querschnittAusKerbstelle(p, k, p.querschnitte.length + 1 + n)))}>
-            <Icon name="plus" /> Für alle {frei.length} offenen Kerbstellen Querschnitte anlegen
+          <button onClick={() => props.onAnlegen(frei.map((st, n) => querschnittAusKerbstelle(p, st.k, p.querschnitte.length + 1 + n)))}>
+            <Icon name="plus" /> Für alle {frei.length} offenen Stellen Querschnitte anlegen
           </button>
         </div>
       )}
     </div>
   );
+}
+
+/** kleinste vorläufige Sicherheit einer Liste von Stellen als Chip (Abschnittskopf) */
+function VorabChip({ stellen }: { stellen: ReturnType<typeof kerbTagStatus> }) {
+  const mit = stellen.filter((st) => st.s !== undefined);
+  if (!mit.length) return null;
+  const m = mit.reduce((a, b) => (b.s! < a.s! ? b : a));
+  const na = mit.some((st) => st.nichtAbgedeckt.length);
+  const klasse = m.status === 'nicht' || (m.status === 'angelegt' && m.tag === 'nicht') ? 'vorab-nicht' : na ? 'vorab-na' : m.status === 'kritisch' ? 'kritisch' : '';
+  const titel = `vorläufige Sicherheit (Entwurfslasten, Standardwerte), maßgebend ${m.kennung}: S_D = ${fmtS(m.SD!)}, S_F = ${fmtS(m.SF!)}${na ? ' · teilweise nicht von DIN 743 abgedeckt' : ''}`;
+  return <span className={`vorab-chip ${klasse}`} title={titel}>S vorab {fmtS(m.s!)} · {m.kennung}</span>;
+}
+
+/** Ergebniszeile der Gestaltung: kleinste vorläufige Sicherheit, nie „erfüllt“, weil Standardwerte und Vorprüfung */
+function vorabKriterien(p: Welle): Kriterium[] {
+  const mit = kerbTagStatus(p).filter((st) => st.s !== undefined);
+  if (!mit.length) return [];
+  const m = mit.reduce((a, b) => (b.s! < a.s! ? b : a));
+  const k = mindestens(`Vorläufige Sicherheit, maßgebend ${m.kennung}`, m.s!, p.nachweis.Smin, { sicherheit: true, quelle: 'Vorprüfung mit Entwurfslasten und Standardwerten (DIN 743-1)' });
+  return [{ ...k, vorbehalt: true }];
+}
+
+/** Befund: Stellen, deren vorläufige Sicherheit nicht reicht, mit dem, was hilft */
+function vorabBefunde(p: Welle): Befund[] {
+  const Smin = p.nachweis.Smin;
+  const out: Befund[] = [];
+  const zuKlein = kerbTagStatus(p).filter((st) => st.s !== undefined && st.s < Smin);
+  if (zuKlein.length) {
+    out.push({
+      titel: <>Vorläufige Sicherheit unter S<sub>min</sub> = {fmt(Smin)}</>,
+      vergleich: <>{zuKlein.length === 1 ? 'eine Stelle' : `${zuKlein.length} Stellen`}</>,
+      ursachen: zuKlein.map((st) => {
+        const h = vorabAbhilfe(p, st);
+        const r = st.k.notch.kind === 'absatz' || st.k.notch.kind === 'freistich' || st.k.notch.kind === 'rundnut' ? st.k.notch.r : undefined;
+        return (
+          <>
+            {st.kennung} {st.k.name}: S<sub>{st.massgebend === 'F' ? 'F' : 'D'}</sub> = {fmtS(st.s!)} bei d = {fmt(st.k.d)} mm.
+            {h.d !== undefined ? <> Reicht ab d ≈ {fmt(h.d, 1)} mm</> : <> Auch mit dreifachem d nicht erreichbar</>}
+            {h.r !== undefined && r !== undefined && h.r > r ? <> oder mit r ≈ {fmt(h.r, 1)} mm statt {fmt(r)} mm</> : null}.
+          </>
+        );
+      }),
+      hilfen: [
+        <>Durchmesser vergrößern, Übergangsradien vergrößern oder die Kerbe an eine weniger belastete Stelle legen.</>,
+        <>Werkstoff mit höherer Festigkeit wählen (Grunddaten).</>,
+        <>Die Werte sind vorläufig; im Nachweis lassen sich die Standardwerte (Rauheit, Lastfall …) genauer angeben.</>,
+      ],
+    });
+  }
+  const na = kerbTagStatus(p).filter((st) => st.nichtAbgedeckt.length);
+  if (na.length) {
+    out.push({
+      titel: <>Von DIN 743 nicht abgedeckt</>,
+      vergleich: <>{na.length === 1 ? 'eine Stelle' : `${na.length} Stellen`}</>,
+      ursachen: na.map((st) => <>{st.kennung} {st.k.name}: {st.nichtAbgedeckt.join(' ')}</>),
+      hilfen: [
+        <>Die gerechnete Sicherheit ist hier nur ein Anhalt. Genauer z. B. mit FEM (Formzahlen als eigene Kerbe in den Nachweis übernehmen) oder mit Versuchen.</>,
+        <>Oder die Gestaltung so ändern, dass die Stelle in den Geltungsbereich fällt (z. B. dickere Wand, Bohrung kürzer oder kleiner).</>,
+      ],
+    });
+  }
+  return out;
+}
+
+/** Befund: Bohrung größer als di′max aus dem Entwurf */
+function bohrungBefunde(p: Welle, g: Gestaltung, diMax?: (x: number) => number): Befund[] {
+  if (!diMax || !p.entwurf) return [];
+  const laenge = g.abschnitte.reduce((s, a) => s + a.l, 0);
+  const zuGross: { seite: string; i: number; di: number; max: number }[] = [];
+  for (const seite of ['links', 'rechts'] as const) {
+    const b = g.bohrungen?.[seite];
+    if (!b) continue;
+    let t = 0;
+    b.stufen.forEach((st, i) => {
+      const m = stufeDiMax(diMax, seite, laenge, t, st.tiefe);
+      if (st.di > m + 1e-6) zuGross.push({ seite, i, di: st.di, max: m });
+      t += st.tiefe;
+    });
+  }
+  if (!zuGross.length) return [];
+  return [
+    {
+      titel: <>Bohrung größer als d<sub>i</sub>′<sub>max</sub></>,
+      vergleich: <>{zuGross.length === 1 ? 'eine Stufe' : `${zuGross.length} Stufen`}</>,
+      ursachen: [
+        ...zuGross.map((z) => (
+          <>
+            Bohrung {z.seite}, Stufe {z.i + 1}: d<sub>i</sub> = {fmt(z.di)} mm, zulässig bis etwa {fmt(z.max, 1)} mm.
+          </>
+        )),
+        <>d<sub>i</sub>′<sub>max</sub> ist die größte Bohrung, bei der die Nennspannung aus Biegung und Torsion gerade σ<sub>bW</sub>/S mit S = {fmt(p.entwurf.SD)} erreicht (wie d′, überschlägig).</>,
+      ],
+      hilfen: [<>Bohrung kleiner oder kürzer machen oder den Außendurchmesser dort vergrößern.</>, <>d<sub>i</sub>′<sub>max</sub> ist ein Richtwert; maßgebend ist die vorläufige Sicherheit bzw. der Nachweis.</>],
+    },
+  ];
+}
+
+/** kleinstes di′max über eine Bohrungsstufe (Tiefe t0 … t0 + tiefe vom Wellenende) */
+function stufeDiMax(diMax: (x: number) => number, seite: 'links' | 'rechts', laenge: number, t0: number, tiefe: number): number {
+  let m = Infinity;
+  for (let j = 0; j <= 20; j++) {
+    const t = Math.min(laenge, t0 + (tiefe * j) / 20);
+    m = Math.min(m, diMax(seite === 'links' ? t : laenge - t));
+  }
+  return m;
 }
 
 function AbschnittZeile(props: {
@@ -453,7 +589,8 @@ function AbschnittZeile(props: {
   alle: Abschnitt[];
   info?: ReactNode;
   dStrichMax?: number;
-  kerben: { k: Kerbstelle; nr: number }[];
+  kerben: ReturnType<typeof kerbTagStatus>;
+  Smin: number;
   hinweise: string[];
   drehzahl?: number;
   grunddaten: string;
@@ -483,9 +620,10 @@ function AbschnittZeile(props: {
       <div className="entwurf-last-head">
         <span className="badge open">x = {fmt(props.x0, 1)} … {fmt(props.x0 + a.l, 1)}</span>
         <input className="entwurf-last-name" aria-label="Bezeichnung" value={a.name} onChange={(ev) => set({ name: ev.target.value })} />
-        {props.kerben.map(({ k, nr }) => (
-          <span key={k.id} className="k-tag" title={k.name}>K{nr}</span>
+        {props.kerben.map((st) => (
+          <span key={st.k.id} className={`k-tag ${st.tag as TagStatus}`} title={`${st.k.name}${st.s !== undefined ? ` · S vorab ${fmtS(st.s)}` : ''}`}>{st.kennung}</span>
         ))}
+        <VorabChip stellen={props.kerben} />
         {props.duenn && <span className="badge fail">dünner als d′</span>}
         {props.info}
         {zu && <span className="listen-kurz">{ART_LABEL[a.art]} · d = {kegel ? `${fmt(props.dl)} → ${fmt(props.dr)}` : fmt(a.d)} mm · l = {fmt(a.l)} mm</span>}
@@ -868,8 +1006,11 @@ function radien(k: KonturStueck[]) {
   return out;
 }
 
-export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[]; duenn: Set<string>; dStrich?: (x: number) => number }) {
-  const { p, g, ks, duenn, dStrich } = props;
+export function WellenSkizze(props: { p: Welle; g: Gestaltung; duenn: Set<string>; dStrich?: (x: number) => number; diMax?: (x: number) => number }) {
+  const { p, g, duenn, dStrich, diMax } = props;
+  // Kerbstellen und knappe glatte Stellen mit ihrem Status (K…, G…)
+  const kStatus = kerbTagStatus(p);
+  const ks = kStatus.map((st) => st.k);
   const k = kontur(g.abschnitte);
   const laenge = k.length ? k[k.length - 1].x1 : 0;
   const [lo, hi] = wellenBereich(p);
@@ -902,6 +1043,12 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
     const x = lo + ((hi - lo) * i) / 200;
     dPts.push([x, dStrich(x)]);
   }
+  // größte Bohrung di′max/2, nur bei Hohlwellen und nur über die Wellenlänge
+  const diPts: [number, number][] = [];
+  if (diMax && bohrPolys.length) for (let i = 0; i <= 200; i++) {
+    const x = (laenge * i) / 200;
+    diPts.push([x, diMax(x)]);
+  }
   // unten nur freie Querschnitte; verknüpfte sind an ihrer Kerbstelle zu sehen
   const qStatus = new Map(querschnittPruefstellen(p).map((x) => [x.kennung, x.status]));
   const qs = querschnittListe(p)
@@ -913,7 +1060,6 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
     .map(({ q, nr }) => ({ id: q.id, px: X(q.x!), nr }))
     .sort((u, v) => u.px - v.px);
   for (let i = 1; i < qsTags.length; i++) qsTags[i].px = Math.max(qsTags[i].px, qsTags[i - 1].px + 29);
-  const kStatus = kerbTagStatus(p);
   // Durchmessermaß dort, wo keine Kerbstellenlinie liegt (Mitte bevorzugt)
   const kLinien = ks.map((kk) => X(kk.x));
   const dMasse = k.filter(({ abschnitt: a }) => a.art !== 'kegel').map(({ abschnitt: a, x0, x1 }) => {
@@ -1046,6 +1192,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
             <polyline points={dPts.map(([x, d]) => `${X(x)},${Y(d / 2)}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="5 3" />
           </>
         )}
+        {diPts.length > 0 && <polyline points={diPts.map(([x, d]) => `${X(x)},${Y(d / 2)}`).join(' ')} fill="none" stroke="var(--na)" strokeWidth={1.3} strokeDasharray="2 3" />}
         {/* Lager und Lasten aus dem Entwurf */}
         {e && (
           <>
@@ -1069,7 +1216,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
           const y = oben - 18 - reihe[i] * 20;
           return (
             <g key={kk.id} className={hk === null ? 'kerb-tag' : hk === i ? 'kerb-tag aktiv' : 'kerb-tag gedimmt'} onMouseEnter={() => setHk(i)} onMouseLeave={() => setHk(null)}>
-              <KerbTag x={X(kk.x)} y={y} yBis={yM} text={`K${i + 1}`} status={kStatus[i]?.tag} />
+              <KerbTag x={X(kk.x)} y={y} yBis={yM} text={kStatus[i].kennung} status={kStatus[i].tag} />
             </g>
           );
         })}
@@ -1101,8 +1248,8 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
         {hk !== null && ks[hk] && (
           <g pointerEvents="none">
             <rect className={`marker-tag ${kStatus[hk]?.tag ?? ''}`} x={X(ks[hk].x) - 13} y={oben - 18 - reihe[hk] * 20} width={26} height={15} rx={3} />
-            <text className="marker-label" x={X(ks[hk].x)} y={oben - 7 - reihe[hk] * 20} textAnchor="middle">K{hk + 1}</text>
-            <HoverEtikett x={X(ks[hk].x)} y={oben - 42 - reihe[hk] * 20} text={`K${hk + 1} · ${ks[hk].name}`} vb={VB} />
+            <text className="marker-label" x={X(ks[hk].x)} y={oben - 7 - reihe[hk] * 20} textAnchor="middle">{kStatus[hk].kennung}</text>
+            <HoverEtikett x={X(ks[hk].x)} y={oben - 42 - reihe[hk] * 20} text={`${kStatus[hk].kennung} · ${ks[hk].name}${kStatus[hk].s !== undefined ? ` · S vorab ${fmtS(kStatus[hk].s!)}` : ''}`} vb={VB} />
           </g>
         )}
         {/* Querschnitte (Nummern unten) */}
@@ -1124,6 +1271,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
         Maßstäblich, obere Hälfte bis zur Mittellinie. Durchmesser senkrecht von der Mittellinie bemaßt, darunter die Längen der
         Abschnitte und die Gesamtlänge. R = Übergangsradius in der Kehle. <TagLegende />
         {dStrich && <> Gestrichelt blau: Mindestkontur d′/2 aus dem Entwurf; rot hinterlegt: Abschnitt dünner als d′.</>}
+        {diPts.length > 0 && <> Gepunktet violett: größte Bohrung d<sub>i</sub>′<sub>max</sub>/2 (Überschlag wie d′).</>}
         </Explain>
       </figcaption>
     </figure>

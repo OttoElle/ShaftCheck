@@ -436,7 +436,7 @@ export function Badge(props: { ok: boolean; children: ReactNode }) {
 export function StatusBadge(props: { status?: PruefStatus; anzahl?: number; n?: number }) {
   const { status, anzahl = 1, n = 1 } = props;
   if (!status) return null;
-  const klasse = status === 'erfuellt' ? 'badge ok' : status === 'nicht' ? 'badge fail' : status === 'standard' ? 'badge std' : 'badge open';
+  const klasse = status === 'erfuellt' ? 'badge ok' : status === 'nicht' ? 'badge fail' : status === 'standard' ? 'badge std' : status === 'nichtAbgedeckt' ? 'badge na' : 'badge open';
   const text = STATUS_TEXT[status];
   return <span className={klasse}>{n > 1 && status !== 'erfuellt' ? `${anzahl} ${status === 'standard' ? 'mit Standardwerten' : text}` : text}</span>;
 }
@@ -481,7 +481,7 @@ export function Auslastung({ wert }: { wert?: number }) {
 /** Auslastung als Balken (Ampel): grün bis 100 %, rot darüber, grau ohne Nachweis; der Balken endet bei 100 % */
 export function AuslastungBalken({ wert, status }: { wert?: number; status?: PruefStatus }) {
   const da = wert !== undefined && Number.isFinite(wert);
-  const klasse = !da || status === 'unvollstaendig' ? 'offen' : wert > 1 + 1e-9 ? 'zu-hoch' : 'ok';
+  const klasse = !da || status === 'unvollstaendig' ? 'offen' : wert > 1 + 1e-9 ? 'zu-hoch' : status === 'nichtAbgedeckt' ? 'na' : 'ok';
   return (
     <span className={`auslastung-balken ${klasse}`} aria-hidden>
       <span style={{ width: `${da ? Math.min(1, Math.max(0, wert)) * 100 : 0}%` }} />

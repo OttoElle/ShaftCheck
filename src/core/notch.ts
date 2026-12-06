@@ -239,17 +239,17 @@ export function notchFactors(notch: Notch, ctx: NotchContext): NotchResult {
       const form = notch.kind === 'rundnut' ? 'rundnut' : 'absatz';
       const { D, r } = notch;
       const t = (D - d) / 2;
-      if (r / t < 0.03) notes.push({ level: 'warn', text: `r/t = ${(r / t).toFixed(3)} < 0,03: Gl. (9) aus DIN 743-2 ist hier nicht gültig.` });
-      if (d / D > 0.98) notes.push({ level: 'warn', text: `d/D = ${(d / D).toFixed(3)} > 0,98: Gl. (9) aus DIN 743-2 ist hier nicht gültig.` });
+      if (r / t < 0.03) notes.push({ level: 'warn', text: `r/t = ${(r / t).toFixed(3)} < 0,03: Gl. (9) aus DIN 743-2 ist hier nicht gültig.`, ausserhalb: true });
+      if (d / D > 0.98) notes.push({ level: 'warn', text: `d/D = ${(d / D).toFixed(3)} > 0,98: Gl. (9) aus DIN 743-2 ist hier nicht gültig.`, ausserhalb: true });
       const alpha = map((l) => formzahlGl9(form, l, d, D, r));
-      if (Object.values(alpha).some((a) => a > 6)) notes.push({ level: 'warn', text: 'Formzahl α > 6 außerhalb des Gültigkeitsbereichs von Gl. (9).' });
+      if (Object.values(alpha).some((a) => a > 6)) notes.push({ level: 'warn', text: 'Formzahl α > 6 außerhalb des Gültigkeitsbereichs von Gl. (9).', ausserhalb: true });
       if (form === 'rundnut' && r / t > 1) notes.push({ level: 'info', text: 'Für Rundnuten mit r/t > 1 liefert Gl. (9) etwas zu große Formzahlen (sichere Seite).' });
       const G = map((l) => spannungsgefaelle(form, l, d, D, r));
       return { factors: fromAlphaG(alpha, G, ctx), umlaufend: true, notes };
     }
     case 'querbohrung': {
       const x = notch.dL / d;
-      if (x > 0.3) notes.push({ level: 'warn', text: `2r/d = ${x.toFixed(2)} > 0,3: außerhalb des Diagrammbereichs von DIN 743-2, Bild 12.` });
+      if (x > 0.3) notes.push({ level: 'warn', text: `2r/d = ${x.toFixed(2)} > 0,3: außerhalb des Diagrammbereichs von DIN 743-2, Bild 12.`, ausserhalb: true });
       const alpha = map((l) => formzahlQuerbohrung(l, d, notch.dL));
       const G = map((l) => spannungsgefaelleQuerbohrung(l, d, notch.dL));
       return { factors: fromAlphaG(alpha, G, ctx), umlaufend: false, notes };

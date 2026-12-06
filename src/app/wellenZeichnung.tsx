@@ -112,15 +112,17 @@ export function LagerZeichen({ x, y, fest, name, nameRechts }: { x: number; y: n
 
 /** Kerbstellen-Tag mit Linie bis zur Welle; status färbt den Rahmen (angelegt, kritisch, offen) */
 /** Linienfarbe der K-Tags je Status, passend zu den Status-Etiketten (siehe kerbTagStatus) */
-const TAG_FARBE: Record<string, string> = { erfuellt: 'var(--ok)', standard: 'var(--warn)', nicht: 'var(--fail)', kritisch: '#c2410c' };
+const TAG_FARBE: Record<string, string> = { erfuellt: 'var(--ok)', standard: 'var(--warn)', nicht: 'var(--fail)', kritisch: '#c2410c', nichtAbgedeckt: 'var(--na)', 'vorab-nicht': 'var(--fail)', 'vorab-na': 'var(--na)' };
 
 /** Erklärung der Tag-Farben, gleich in Gestaltung und Nachweis */
 export function TagLegende() {
   return (
     <>
-      K = Kerbstellen der Gestaltung, Q = Querschnitte ohne Gestaltung. Mit Querschnitt zeigt die Farbe das Ergebnis: grün erfüllt,
-      gelb erfüllt mit noch ungeprüften Standardwerten, rot nicht erfüllt, grau unvollständig. Gestrichelt: noch kein Querschnitt;
-      orange, wenn die vorläufige Sicherheit (Lasten aus dem Entwurf, Rauheit nach Art) unter 2·S<sub>min</sub> liegt.
+      K = Kerbstellen der Gestaltung, G = glatte Stellen und innere Kerben (nur wenn knapp), Q = Querschnitte ohne Gestaltung.
+      Mit Querschnitt zeigt die Farbe das Ergebnis: grün erfüllt, gelb erfüllt mit noch ungeprüften Standardwerten, rot nicht
+      erfüllt, violett von DIN 743 nicht abgedeckt (nur Anhalt, z. B. FEM), grau unvollständig. Gestrichelt: noch kein Querschnitt,
+      Farbe nach der vorläufigen Sicherheit (Lasten aus dem Entwurf, Standardwerte): rot unter S<sub>min</sub>, orange unter
+      1,5·S<sub>min</sub>, violett nicht abgedeckt.
     </>
   );
 }

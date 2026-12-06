@@ -29,3 +29,13 @@ describe('Prüfstellen', () => {
     expect(zusammenfassung([]).status).toBeUndefined();
   });
 });
+
+describe('nicht abgedeckt', () => {
+  it('ein rechnerisch erfüllter Querschnitt außerhalb von DIN 743 bekommt kein „erfüllt“', async () => {
+    const { querschnittPruefstellen } = await import('./pruefstellen');
+    const p = beispielWelle();
+    const q = { ...p.querschnitte[0], geoQuelle: 'eigen' as const, kerbstelle: undefined, d: 60, notch: { kind: 'querbohrung' as const, dL: 4 }, di: 20 };
+    const ps = querschnittPruefstellen({ ...p, querschnitte: [q] })[0];
+    expect(ps.status).toBe('nichtAbgedeckt');
+  });
+});

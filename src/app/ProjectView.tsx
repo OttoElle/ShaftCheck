@@ -10,7 +10,7 @@ import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain, Hilfe } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
-import { berechne, deffWirksam, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
+import { berechne, deffWirksam, ermuedung, kerbstellenStatus, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
 import { SCHRITTE, SectionWizard } from './SectionEditor';
 import { Hinweise, Checkbox, Field, HerkunftWahl, NumberField, SelectField, StandardLeiste, PruefStatusKopf, Uebernommen } from './ui';
 import { querschnittPruefstellen, type Pruefstelle } from './pruefstellen';
@@ -271,8 +271,11 @@ export function NachweisSeite(props: {
   };
 
   // Querschnitte aus Kerbstellen der Gestaltung anlegen; der erste wird geöffnet
-  const kerbstellen = gestaltungKerbstellen(p);
-  const kerbIndex = (id: string) => kerbstellen.findIndex((k) => k.id === id) + 1;
+  // Kerbstellen und (knappe) glatte Stellen der Gestaltung, wie in Gestaltung und Skizze
+  const sichtbar = kerbstellenStatus(p);
+  const kerbstellen = sichtbar.map((st) => st.k);
+  const kennung = new Map(sichtbar.map((st) => [st.k.id, st.kennung]));
+  const kerbIndex = (id: string) => kennung.get(id) ?? '';
   const offeneKerbstellen = kerbstellen.filter((k) => !p.querschnitte.some((q) => q.geoQuelle === 'gestaltung' && q.kerbstelle === k.id));
   const anlegen = (ks: typeof kerbstellen) => {
     const neu = ks.map((k, n) => querschnittAusKerbstelle(p, k, p.querschnitte.length + 1 + n));
@@ -347,8 +350,8 @@ export function NachweisSeite(props: {
       <Hinzufuegen
         quelle="aus den Kerbstellen der Gestaltung"
         vorschlaege={[
-          ...offeneKerbstellen.map((k) => ({ key: k.id, label: `K${kerbIndex(k.id)} ${k.name}`, title: `${kerbLabel(k.notch.kind)} bei x = ${fmt(k.x, 1)} mm`, onClick: () => anlegen([k]) })),
-          ...(offeneKerbstellen.length > 1 ? [{ key: 'alle', label: `Alle ${offeneKerbstellen.length} offenen Kerbstellen`, onClick: () => anlegen(offeneKerbstellen) }] : []),
+          ...offeneKerbstellen.map((k) => ({ key: k.id, label: `${kerbIndex(k.id)} ${k.name}`, title: `${k.art === 'glatt' ? 'ohne Kerbe' : kerbLabel(k.notch.kind)} bei x = ${fmt(k.x, 1)} mm`, onClick: () => anlegen([k]) })),
+          ...(offeneKerbstellen.length > 1 ? [{ key: 'alle', label: `Alle ${offeneKerbstellen.length} offenen Stellen`, onClick: () => anlegen(offeneKerbstellen) }] : []),
         ]}
         frei={[{ key: 'frei', label: p.querschnitte.length === 0 ? 'Freier Querschnitt' : 'Weiterer freier Querschnitt', onClick: addQuerschnitt }]}
       />

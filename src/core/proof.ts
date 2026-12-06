@@ -157,6 +157,8 @@ export interface CrossSectionResult {
   Smin: number;
   ok: boolean;
   notes: Note[];
+  /** Gründe, warum DIN 743 diesen Querschnitt nicht abdeckt (leer: abgedeckt). Dann gibt es kein „erfüllt“, nur einen Anhalt. */
+  nichtAbgedeckt: string[];
 }
 
 /** Führt den vollständigen Nachweis für einen Querschnitt durch */
@@ -175,7 +177,12 @@ export function berechneQuerschnitt(input: CrossSectionInput): CrossSectionResul
   notes.push(...nr.notes);
 
   if (notch.kind === 'querbohrung' && hollow) {
-    notes.push({ level: 'warn', text: 'Querbohrung in Hohlwelle: Nennspannungen werden für die Vollwelle nach DIN 743-2, Bild 12 berechnet.' });
+    notes.push({ level: 'warn', ausserhalb: true, text: 'Querbohrung in einer Hohlwelle: DIN 743-2 gibt dafür keine Werte an; gerechnet ist ersatzweise die Vollwelle (Bild 12).' });
+  }
+  // Wanddicke: Kerbformzahlen gelten nur, solange die Bohrung die Kerbe nicht beeinflusst, (D − di)/(2t) ≥ 3 (DIN 743-2, 1)
+  if (hollow && 'D' in notch && notch.D > d) {
+    const v = (notch.D - di) / (notch.D - d);
+    if (v < 3) notes.push({ level: 'warn', ausserhalb: true, text: `Dünne Wand an der Kerbe: (D − di)/(2t) = ${v.toFixed(2).replace('.', ',')} < 3. Die Kerbformzahlen der DIN 743-2 gelten hier nicht sicher.` });
   }
   const section = sectionProperties(d, notch.kind === 'querbohrung' ? 0 : di, notch);
   const W = wechselfestigkeiten(material);
@@ -258,9 +265,9 @@ export function berechneQuerschnitt(input: CrossSectionInput): CrossSectionResul
   if (material.sigmaB > 1300) {
     notes.push({ level: 'warn', text: 'σB > 1300 N/mm²: Duktilität prüfen; ggf. ist der Anrissnachweis nach DIN 743-1, 5.1.2 zu führen.' });
   }
-  if (sigmaBd > 2000) notes.push({ level: 'warn', text: 'σB(d) > 2000 N/mm²: KF nach DIN 743-2, Gl. (18) ist nur bis 2000 N/mm² gültig.' });
+  if (sigmaBd > 2000) notes.push({ level: 'warn', ausserhalb: true, text: 'σB(d) > 2000 N/mm²: KF nach DIN 743-2, Gl. (18) ist nur bis 2000 N/mm² gültig.' });
   if (d < 7.5) notes.push({ level: 'info', text: 'd < 7,5 mm: Größeneinflussfaktoren werden zu 1 gesetzt.' });
-  if (deff > 500) notes.push({ level: 'warn', text: 'deff > 500 mm: K1(deff) ist nur bis 500 mm angegeben (DIN 743-2, 6.2).' });
+  if (deff > 500) notes.push({ level: 'warn', ausserhalb: true, text: 'deff > 500 mm: K1(deff) ist nur bis 500 mm angegeben (DIN 743-2, 6.2).' });
 
   let teil4: Teil4Ergebnis | undefined;
   if (input.betrieb && input.betrieb.art !== 'dauer' && !ueberschritten) {
@@ -302,5 +309,6 @@ export function berechneQuerschnitt(input: CrossSectionInput): CrossSectionResul
     Smin,
     ok,
     notes,
+    nichtAbgedeckt: [...(input.grenzen ?? []), ...notes.filter((n) => n.ausserhalb).map((n) => n.text)],
   };
 }

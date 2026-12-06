@@ -47,7 +47,9 @@ export function querschnittPruefstellen(p: Welle): Pruefstelle[] {
     const offen = offeneStandards(p, q).reduce((a, b) => a + b, 0);
     const basis = { modul: 'nachweis' as const, kennung, name: w.name, offeneStandards: offen };
     if (!result || fehler) return { ...basis, status: 'unvollstaendig' as const, fehler: fehler ?? 'unvollständig' };
-    return { ...basis, ...ausKriterien(querschnittKriterien(result)), status: status(undefined, result.ok, offen) };
+    // rechnerisch erfüllt, aber außerhalb von DIN 743: kein grünes Licht
+    const st = status(undefined, result.ok, offen);
+    return { ...basis, ...ausKriterien(querschnittKriterien(result)), status: st !== 'nicht' && result.nichtAbgedeckt.length ? 'nichtAbgedeckt' : st };
   });
 }
 
@@ -118,7 +120,7 @@ export function pruefstellen(p: Welle): Pruefstelle[] {
 
 /** Zusammenfassung mehrerer Prüfstellen: schlechtester Status und höchste Auslastung */
 export function zusammenfassung(liste: Pruefstelle[]): { n: number; status?: PruefStatus; anzahl: number; auslastung?: number; massgebend?: Pruefstelle } {
-  const rang: PruefStatus[] = ['unvollstaendig', 'nicht', 'standard', 'erfuellt'];
+  const rang: PruefStatus[] = ['unvollstaendig', 'nicht', 'nichtAbgedeckt', 'standard', 'erfuellt'];
   const st = rang.find((s) => liste.some((x) => x.status === s));
   const mitWert = liste.filter((x) => x.auslastung !== undefined && Number.isFinite(x.auslastung));
   const werte = mitWert.map((x) => x.auslastung!);
@@ -133,11 +135,11 @@ export function zusammenfassung(liste: Pruefstelle[]): { n: number; status?: Pru
 }
 
 /**
- * Status der K-Tags (Skizzen, Kerbstellentabelle): Kerbstellen mit Querschnitt zeigen den Status ihrer Prüfstelle
- * (erfüllt, Standardwerte offen, nicht erfüllt, unvollständig), solche ohne Querschnitt „kritisch“ oder „offen“ nach der
- * vorläufigen Sicherheit. Gleiche Farben wie die Status-Etiketten.
+ * Status der K- und G-Tags (Skizzen, Kerbstellentabelle): Stellen mit Querschnitt zeigen den Status ihrer Prüfstelle,
+ * solche ohne Querschnitt den der Vorprüfung, gestrichelt: vorab-nicht (S < S_min), kritisch (knapp), vorab-na (DIN 743
+ * deckt die Stelle nicht ab) oder offen. Gleiche Farben wie die Status-Etiketten.
  */
-export type TagStatus = PruefStatus | 'kritisch' | 'offen';
+export type TagStatus = PruefStatus | 'vorab-nicht' | 'kritisch' | 'vorab-na' | 'offen';
 
 export function kerbTagStatus(p: Welle): (ReturnType<typeof kerbstellenStatus>[number] & { tag: TagStatus; pruefstelle?: Pruefstelle })[] {
   const liste = querschnittListe(p);
@@ -145,6 +147,7 @@ export function kerbTagStatus(p: Welle): (ReturnType<typeof kerbstellenStatus>[n
   const jeQ = new Map(liste.map(({ q }, i) => [q.id, stellen[i]]));
   return kerbstellenStatus(p).map((st) => {
     const ps = st.q ? jeQ.get(st.q.id) : undefined;
-    return { ...st, tag: ps ? ps.status : st.status === 'angelegt' ? 'unvollstaendig' : st.status, pruefstelle: ps };
+    const vorab: TagStatus = st.status === 'nicht' ? 'vorab-nicht' : st.nichtAbgedeckt.length ? 'vorab-na' : st.status === 'kritisch' ? 'kritisch' : 'offen';
+    return { ...st, tag: ps ? ps.status : st.status === 'angelegt' ? 'unvollstaendig' : vorab, pruefstelle: ps };
   });
 }
