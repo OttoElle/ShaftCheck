@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bohrungsKontur, din471, gestaltungshinweise, kegelUebergang, profilBereich, kerbeEntschaerfen, radiusHinweis, groessterDurchmesser, innendurchmesserBei, kerbstellen, kontur, type Abschnitt } from './index';
+import { bohrungsKontur, din471, gestaltungshinweise, kegelUebergang, profilBereich, profilBeginn, abschnittsLaengeAendern, kerbeEntschaerfen, radiusHinweis, groessterDurchmesser, innendurchmesserBei, kerbstellen, kontur, type Abschnitt } from './index';
 
 const ab = (id: string, d: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
   id,
@@ -184,7 +184,7 @@ describe('Profilwelle als Element', () => {
     expect(k.bereich).toEqual([5, 35]);
     expect(gestaltungshinweise(a).some((h) => h.text.includes('Profil'))).toBe(false);
     const zuLang: Abschnitt[] = [{ ...a[0], elemente: [{ id: 'p:keilwelle:0', kind: 'keilwelle', profil: 'zahnwelle', xRel: 5, laenge: 40, df: 35, auslauf: 10 }] }];
-    expect(gestaltungshinweise(zuLang).some((h) => h.text.includes('ragt über'))).toBe(true);
+    expect(gestaltungshinweise(zuLang).some((h) => h.text.includes('ragt mit Auslauf 5 mm über'))).toBe(true);
   });
   it('Wellenende nur am Anfang oder Ende', () => {
     const mk = (id: string, art: Abschnitt['art']): Abschnitt => ({ id, art, name: id, d: 40, l: 20, elemente: [], uebergang: { kind: 'absatz', r: 1 } });
@@ -243,11 +243,25 @@ describe('Schräger Übergang (Kegel)', () => {
 
 describe('Profilwelle: Auslauf zur Wellenmitte', () => {
   it('links am rechten Wellenende, rechts am linken', () => {
-    expect(profilBereich({ xRel: 10, laenge: 30, auslauf: 8 }, 200, 250)).toEqual({ p0: 210, p1: 240, links: true, a0: 202, a1: 210 });
-    expect(profilBereich({ xRel: 0, laenge: 30, auslauf: 8 }, 0, 250)).toEqual({ p0: 0, p1: 30, links: false, a0: 30, a1: 38 });
+    expect(profilBereich({ xRel: 10, laenge: 30, auslauf: 8 }, 200, 50, 250)).toEqual({ p0: 210, p1: 240, links: true, a0: 202, a1: 210 });
+    expect(profilBereich({ xRel: 0, laenge: 30, auslauf: 8 }, 0, 50, 250)).toEqual({ p0: 0, p1: 30, links: false, a0: 30, a1: 38 });
+  });
+  it('Profilbeginn wird an beiden Wellenenden vom wellenendseitigen Rand gemessen', () => {
+    // rechtes Wellenende 680…800, Profil 100 mm bündig am Wellenende, Auslauf 20 mm zur Mitte
+    expect(profilBeginn({ xRel: 20, laenge: 100 }, 120, true)).toBe(0);
+    expect(profilBeginn({ xRel: 0, laenge: 100 }, 120, true)).toBe(20);
+    expect(profilBeginn({ xRel: 5, laenge: 100 }, 120, false)).toBe(5);
+    const w = [ab('A', 50, 680), ab('E', 165, 120, { elemente: [{ id: 'p', kind: 'keilwelle', profil: 'zahnwelle', xRel: 20, laenge: 100, df: 145.2, auslauf: 20 }] })];
+    expect(gestaltungshinweise(w).some((h) => h.text.includes('ragt'))).toBe(false);
+    // Kerbstelle am Profilende zur Wellenmitte hin, nicht am Wellenende
+    expect(kerbstellen(w).find((k) => k.id === 'p')!.x).toBe(700);
+    expect(kerbstellen(w, () => 0).find((k) => k.id === 'p')!.x).toBe(700);
+    // längerer Abschnitt: Profil bleibt am Wellenende
+    expect((abschnittsLaengeAendern(w[1], 130, 680, 800).elemente[0] as { xRel: number }).xRel).toBe(30);
+    expect((abschnittsLaengeAendern(w[0], 700, 0, 800).l)).toBe(700);
   });
   it('meldet einen Auslauf, der über den Abschnitt ragt', () => {
     const w = [ab('A', 50, 200), ab('B', 40, 40, { elemente: [{ id: 'p', kind: 'keilwelle', profil: 'zahnwelle', xRel: 0, laenge: 40, df: 36, auslauf: 6 }] })];
-    expect(gestaltungshinweise(w).some((h) => h.text.includes('hier links'))).toBe(true);
+    expect(gestaltungshinweise(w).some((h) => h.text.includes('hier links') && h.text.includes('6 mm'))).toBe(true);
   });
 });

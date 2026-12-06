@@ -2,7 +2,7 @@
  * Gestaltung einer Welle: Abschnitte von links nach rechts, Skizze mit Mindestkontur und Kerbstellen.
  */
 import { useState, type ReactNode } from 'react';
-import { KEGEL_STEIL, kegelUebergang, profilBereich, kegelWinkel, normiereKegel, neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
+import { KEGEL_STEIL, kegelUebergang, profilBereich, profilAuslaufLinks, profilBeginn, abschnittsLaengeAendern, kegelWinkel, normiereKegel, neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
 import { fmt, fmtS } from './format';
 import { Explain, Hilfe } from './help';
@@ -201,6 +201,7 @@ export function GestaltungSeite(props: {
               key={s.abschnitt.id}
               a={s.abschnitt}
               x0={s.x0}
+              wellenLaenge={laenge}
               dl={s.dl}
               dr={s.dr}
               info={abschnittInfo(p, s.abschnitt)}
@@ -434,6 +435,7 @@ function Kerbstellen(props: { p: Welle; ks: Kerbstelle[]; onAnlegen: (qs: Quersc
 function AbschnittZeile(props: {
   a: Abschnitt;
   x0: number;
+  wellenLaenge: number;
   dl: number;
   dr: number;
   letzter: boolean;
@@ -527,7 +529,7 @@ function AbschnittZeile(props: {
             hint={<Hilfe was="Welches Lager hier sitzt." woher="Automatisch: nach der Lage im Entwurf, ohne Entwurf der erste Lagersitz A und der letzte B." wofuer="Lagerbohrung und Breite in der Lagerung." />}
           />
         )}
-        <NumberField label="Länge l" unit="mm" value={a.l} min={0} onChange={(l) => set({ l })} hint={<Hilfe woher={a.art === 'lagersitz' ? 'Lagerbreite B aus dem Katalog.' : a.art === 'nabensitz' ? 'Nabenbreite des Rads oder der Kupplung, meist etwas länger als die Nabe.' : 'Konstruktion; Lagerabstände und Lastlagen aus dem Entwurf.'} />} />
+        <NumberField label="Länge l" unit="mm" value={a.l} min={0} onChange={(l) => props.onChange(abschnittsLaengeAendern(a, l, props.x0, props.wellenLaenge))} hint={<Hilfe woher={a.art === 'lagersitz' ? 'Lagerbreite B aus dem Katalog.' : a.art === 'nabensitz' ? 'Nabenbreite des Rads oder der Kupplung, meist etwas länger als die Nabe.' : 'Konstruktion; Lagerabstände und Lastlagen aus dem Entwurf.'} />} />
         {kegel ? (
           <Field label="Durchmesser" hint={<Hilfe was="Der Kegel verbindet den linken und rechten Nachbarn geradlinig." wofuer={`Bis ${KEGEL_STEIL}° halbem Kegelwinkel ohne Kerbwirkung; steiler zählt er als Absatz mit dem Radius am kleinen Ende.`} />}>
             {(id) => <input id={id} readOnly value={`Ø${fmt(props.dl)} → Ø${fmt(props.dr)} mm · α/2 = ${fmt(winkel, 1)}°`} />}
@@ -609,7 +611,7 @@ function AbschnittZeile(props: {
         <RwdrPanel d={a.d} l={a.l} rwdr={a.rwdr} drehzahl={props.drehzahl} onChange={(rwdr) => set({ rwdr })} grunddaten={props.grunddaten} />
       )}
       {!kegel && a.elemente.map((e, j) => (
-        <ElementZeile key={e.id} e={e} d={a.d} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
+        <ElementZeile key={e.id} e={e} d={a.d} l={a.l} auslaufLinks={profilAuslaufLinks(props.x0, a.l, props.wellenLaenge)} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
       ))}
       <NochEinzugeben meldungen={props.hinweise} />
       {!kegel && <ElementWahl onWahl={(kind) => set({ elemente: [...a.elemente, neuesElement(kind, a)] })} />}
@@ -652,7 +654,7 @@ function ElementWahl({ onWahl }: { onWahl: (kind: Element['kind']) => void }) {
   );
 }
 
-function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onChange: (e: Element) => void; onRemove: () => void }) {
+function ElementZeile({ e, d, l, auslaufLinks, onChange, onRemove }: { e: Element; d: number; l: number; auslaufLinks: boolean; onChange: (e: Element) => void; onRemove: () => void }) {
   const set = (patch: Partial<Element>) => onChange({ ...e, ...patch } as Element);
   let felder: ReactNode = null;
   if (e.kind === 'passfeder') {
@@ -749,8 +751,15 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
           onChange={(profil) => set({ profil })}
           hint={<Hilfe woher="Keilwelle DIN ISO 14, Zahnwelle DIN 5480; Auslegung im Modul Welle-Nabe-Verbindungen." wofuer="Kerbwirkungszahlen im Nachweis." />}
         />
-        <NumberField label="Profilbeginn ab Anfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
-        <NumberField label="Profillänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} hint={<Hilfe was="Länge mit voller Profiltiefe, ohne Auslauf." woher="Nabenbreite oder Zeichnung; das Modul Welle-Nabe-Verbindungen schlägt sie vor." wofuer="Tragende Länge der Profilwelle." />} />
+        <NumberField
+          label={`Profilbeginn ab ${auslaufLinks ? 'rechtem' : 'linkem'} Rand`}
+          unit="mm"
+          value={profilBeginn(e, l, auslaufLinks)}
+          min={0}
+          onChange={(b) => set({ xRel: profilBeginn({ xRel: b, laenge: e.laenge }, l, auslaufLinks) })}
+          hint={<Hilfe was={`Abstand vom ${auslaufLinks ? 'rechten' : 'linken'} Abschnittsrand, der zum nahen Wellenende zeigt, bis zum Profilbeginn. 0 = Profil beginnt bündig am Rand. Der Auslauf liegt auf der anderen Seite, zur Wellenmitte hin.`} wofuer="Lage des Profils und der Kerbstelle." />}
+        />
+        <NumberField label="Profillänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge, xRel: profilBeginn({ xRel: profilBeginn(e, l, auslaufLinks), laenge }, l, auslaufLinks) })} hint={<Hilfe was="Länge mit voller Profiltiefe, ohne Auslauf." woher="Nabenbreite oder Zeichnung; das Modul Welle-Nabe-Verbindungen schlägt sie vor." wofuer="Tragende Länge der Profilwelle." />} />
         <NumberField label={<>Fußkreis d<sub>f</sub></>} unit="mm" value={e.df} min={0} onChange={(df) => set({ df })} hint={<Hilfe was={<>Fußkreisdurchmesser d<sub>f</sub> des Wellenprofils.</>} woher="Profilnorm, z. B. DIN 5480 oder DIN ISO 14." wofuer={<>Mit d<sub>f</sub> wird die Profilwelle nachgewiesen (DIN 743-2).</>} />} />
         <NumberField label="Auslauf" unit="mm" value={e.auslauf} min={0} onChange={(auslauf) => set({ auslauf })} hint={<Hilfe was="Länge, auf der das Profil ausläuft (Fräser- oder Wälzfräserauslauf). Er liegt auf der zur Wellenmitte gewandten Seite, das Werkzeug fährt vom nahen Wellenende her ein." woher="Werkzeugdurchmesser und Profiltiefe; 0, wenn das Profil bis an einen Absatz oder das Wellenende reicht." wofuer="Lage der Kerbstelle am Profilende." />} />
       </>
@@ -977,7 +986,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
                 return <path key={j} d={`M${X(xm) - w} ${Y(a.d / 2)} L${X(xm)} ${Y(a.d / 2 - el.t)} L${X(xm) + w} ${Y(a.d / 2)}`} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} />;
               }
               // Profilwelle: Fußkreis als Linie über die Profillänge, im Auslauf bis zum Außendurchmesser
-              const pb = profilBereich(el, x0, laenge);
+              const pb = profilBereich(el, x0, a.l, laenge);
               return (
                 <path
                   key={j}

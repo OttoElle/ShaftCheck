@@ -268,11 +268,13 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
   const k = kontur(abschnitte);
   const laenge = k.length ? k[k.length - 1].x1 : 0;
   const out: Omit<Kerbstelle, 'di'>[] = [];
-  const ungunst = (x0: number, x1: number) => {
+  // bei gleichem Moment gewinnt die zuerst geprüfte Stelle; vonRechts: vom rechten Ende her prüfen
+  const ungunst = (x0: number, x1: number, vonRechts = false) => {
     if (!mb) return x1;
     let best = x1;
     let bv = -Infinity;
-    for (let i = 0; i <= 40; i++) {
+    for (let j = 0; j <= 40; j++) {
+      const i = vonRechts ? 40 - j : j;
       const x = x0 + ((x1 - x0) * i) / 40;
       const v = Math.abs(mb(x));
       if (v > bv + 1e-9) {
@@ -316,7 +318,10 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
       } else if (e.kind === 'keilwelle') {
         const b0 = s.x0 + Math.max(0, e.xRel);
         const b1 = Math.min(s.x1, b0 + e.laenge);
-        out.push({ id, name: `${a.name}: Profilwelle`, abschnittId: a.id, x: ungunst(b0, b1), bereich: [b0, b1], d: e.df, notch: { kind: 'keilwelle', profil: e.profil } });
+        // ohne Momentenverlauf und bei gleichem Moment: Profilende am Auslauf (zur Wellenmitte hin), nicht am Wellenende
+        const links = profilAuslaufLinks(s.x0, a.l, laenge);
+        const x = mb ? ungunst(b0, b1, !links) : links ? b0 : b1;
+        out.push({ id, name: `${a.name}: Profilwelle`, abschnittId: a.id, x, bereich: [b0, b1], d: e.df, notch: { kind: 'keilwelle', profil: e.profil } });
       }
     }
 
@@ -382,8 +387,15 @@ export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrung
       if ((e.kind === 'rundnut' || e.kind === 'spitzkerbe') && !(e.t > 0 && 2 * e.t < a.d)) out.push({ abschnittId: a.id, text: `${a.name}: Die Nuttiefe muss größer als 0 und kleiner als d/2 sein.` });
       if (e.kind === 'rundnut' && !(e.r > 0)) out.push({ abschnittId: a.id, text: `${a.name}: Der Radius der Rundnut muss größer als 0 sein.` });
       if (e.kind === 'keilwelle') {
-        const pb = profilBereich(e, s.x0, laenge);
-        if (Math.min(pb.p0, pb.a0) < s.x0 - 1e-9 || Math.max(pb.p1, pb.a1) > s.x1 + 1e-9) out.push({ abschnittId: a.id, text: `${a.name}: Das Profil mit Auslauf ragt über den Abschnitt hinaus${pb.links && e.auslauf > 0 ? ' (der Auslauf liegt zur Wellenmitte hin, hier links)' : ''}.` });
+        const pb = profilBereich(e, s.x0, a.l, laenge);
+        const ueber = Math.max(s.x0 - Math.min(pb.p0, pb.a0), Math.max(pb.p1, pb.a1) - s.x1);
+        if (ueber > 1e-9) {
+          const seite = pb.links ? 'links' : 'rechts';
+          out.push({
+            abschnittId: a.id,
+            text: `${a.name}: Das Profil ragt mit${e.auslauf > 0 ? ' Auslauf' : ''} ${fmt(ueber)} mm über den Abschnitt hinaus${e.auslauf > 0 ? ` (der Auslauf liegt zur Wellenmitte hin, hier ${seite})` : ''}. Profilbeginn, Profillänge${e.auslauf > 0 ? ' oder Auslauf' : ''} zusammen um ${fmt(ueber)} mm verringern.`,
+          });
+        }
         if (!(e.df > 0) || e.df >= a.d) out.push({ abschnittId: a.id, text: `${a.name}: Der Fußkreisdurchmesser muss kleiner als der Außendurchmesser sein.` });
       }
       if ((e.kind === 'sicherungsring' || e.kind === 'querbohrung') && (e.xRel < 0 || e.xRel > a.l)) {
@@ -487,14 +499,31 @@ export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrung
  * Wellenenden behalten ihre Länge. So bleiben die Lagen der übrigen Abschnitte erhalten. Beim Entfernen umgekehrt.
  */
 /**
- * Lage einer Profilwelle entlang der Welle: volles Profil p0…p1, Auslauf a0…a1. Das Werkzeug fährt vom nahen Wellenende
- * her ein und läuft zur Wellenmitte hin aus; liegt das Profil in der rechten Wellenhälfte, ist der Auslauf links.
+ * Profilwelle: Das Werkzeug fährt vom nahen Wellenende her ein und läuft zur Wellenmitte hin aus. Liegt der Abschnitt in
+ * der rechten Wellenhälfte, ist der Auslauf links und der Profilbeginn wird vom rechten Abschnittsrand aus gemessen,
+ * sonst umgekehrt. So bedeuten Eingaben an beiden Wellenenden dasselbe (0 = bündig am wellenendseitigen Rand).
  */
-export function profilBereich(e: { xRel: number; laenge: number; auslauf: number }, x0: number, wellenLaenge: number) {
+export function profilAuslaufLinks(x0: number, l: number, wellenLaenge: number): boolean {
+  return x0 + l / 2 > wellenLaenge / 2 + 1e-9;
+}
+
+/** Abstand des Profilbeginns vom wellenendseitigen Abschnittsrand aus xRel (und umgekehrt, die Abbildung ist symmetrisch) */
+export function profilBeginn(e: { xRel: number; laenge: number }, l: number, links: boolean): number {
+  return links ? l - e.laenge - e.xRel : e.xRel;
+}
+
+/** Lage einer Profilwelle entlang der Welle: volles Profil p0…p1, Auslauf a0…a1 (siehe profilAuslaufLinks) */
+export function profilBereich(e: { xRel: number; laenge: number; auslauf: number }, x0: number, l: number, wellenLaenge: number) {
   const p0 = x0 + e.xRel;
   const p1 = p0 + e.laenge;
-  const links = (p0 + p1) / 2 > wellenLaenge / 2;
+  const links = profilAuslaufLinks(x0, l, wellenLaenge);
   return { p0, p1, links, a0: links ? p0 - e.auslauf : p1, a1: links ? p0 : p1 + e.auslauf };
+}
+
+/** Elemente nach einer Längenänderung des Abschnitts: eine Profilwelle bleibt am wellenendseitigen Rand */
+export function abschnittsLaengeAendern(a: Abschnitt, l: number, x0: number, wellenLaenge: number): Abschnitt {
+  if (!profilAuslaufLinks(x0, a.l, wellenLaenge)) return { ...a, l };
+  return { ...a, l, elemente: a.elemente.map((e) => (e.kind === 'keilwelle' ? { ...e, xRel: e.xRel + l - a.l } : e)) };
 }
 
 export function kegelUebergang(abschnitte: Abschnitt[], i: number, an: boolean, neu: { id: string; name: string }): Abschnitt[] {

@@ -10,6 +10,8 @@ import {
   uebermassFenster,
   passungenImFenster,
   kontur,
+  profilAuslaufLinks,
+  profilBeginn,
   passung,
   pressverband,
   profilwelle,
@@ -680,13 +682,19 @@ export function inGestaltung(p: Welle, v: Verbindung): { patch?: Partial<Welle>;
   const laenge = Math.min(v.l, abschnitt.l);
   let neuesEl: Element;
   let elemente: Element[];
+  // Profil: Lage vom wellenendseitigen Rand aus, so bleibt es bei geänderter Länge am Wellenende
+  const k = kontur(g.abschnitte);
+  const s = k.find((x) => x.abschnitt.id === abschnitt.id);
+  const links = v.art === 'profil' && !!s && profilAuslaufLinks(s.x0, abschnitt.l, k[k.length - 1].x1);
   if (alt) {
-    const xRel = Math.max(0, Math.min((alt as { xRel: number }).xRel, abschnitt.l - laenge));
+    const xAlt = links ? profilBeginn(alt as { xRel: number; laenge: number }, abschnitt.l, true) : (alt as { xRel: number }).xRel;
+    const xNeu = Math.max(0, Math.min(xAlt, abschnitt.l - laenge));
+    const xRel = links ? profilBeginn({ xRel: xNeu, laenge }, abschnitt.l, true) : xNeu;
     neuesEl = elementFuer(v, laenge, xRel, alt);
     elemente = abschnitt.elemente.map((e) => (e.id === alt.id ? neuesEl : e));
   } else {
     // Pressverband und Profil beginnen am Abschnittsrand, die Passfeder sitzt mittig
-    neuesEl = elementFuer(v, laenge, v.art === 'passfeder' ? Math.max(0, (abschnitt.l - laenge) / 2) : 0);
+    neuesEl = elementFuer(v, laenge, v.art === 'passfeder' ? Math.max(0, (abschnitt.l - laenge) / 2) : links ? abschnitt.l - laenge : 0);
     elemente = [...abschnitt.elemente, neuesEl];
   }
   const gestaltung = { ...g, abschnitte: g.abschnitte.map((x) => (x.id === abschnitt.id ? { ...x, elemente } : x)) };
