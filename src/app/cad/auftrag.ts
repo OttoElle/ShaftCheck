@@ -2,7 +2,7 @@
  * CAD-Export der Gestaltung: Auftrag für den Worker (Profil und Bohrungen als reine Daten) und Aufruf des Workers.
  * OpenCascade (replicad) wird erst beim ersten Export nachgeladen, damit die App selbst klein bleibt.
  */
-import { bohrungsKontur, wellenprofil, type Bohrungen, type Abschnitt, type ProfilSegment, type Punkt } from '../../core';
+import { bohrungsKontur, kerndurchmesser, kontur, passfederFuer, wellenmutterSteigung, wellenprofil, type Bohrungen, type Abschnitt, type ProfilSegment, type Punkt } from '../../core';
 
 export type CadFormat = 'step' | 'stl';
 
@@ -14,6 +14,62 @@ export interface CadAuftrag {
   profil: ProfilSegment[];
   /** Bohrungen als geschlossene Halbprofile (Polygone, an der Achse geschlossen), ragen 1 mm über die Stirnfläche hinaus */
   bohrungen: Punkt[][];
+  /** Längsnuten (Passfedernut Form A mit runden Enden, Längsnut für das Sicherungsblech mit geraden Enden) */
+  nuten: Laengsnut[];
+  /** Querbohrungen durch die ganze Welle (senkrecht zur Zeichenebene) */
+  querbohrungen: { x: number; dL: number; d: number }[];
+  /** Was nicht exportiert wird (für den Hinweis) */
+  fehlt: string[];
+}
+
+export interface Laengsnut {
+  x0: number;
+  x1: number;
+  /** Nutbreite */
+  b: number;
+  /** Radius des Nutgrunds von der Achse */
+  rGrund: number;
+  /** Außenradius (bis wohin die Nut reicht) */
+  rAussen: number;
+  /** runde Enden (Passfedernut Form A, Fingerfräser) */
+  rund: boolean;
+  /** zweite Nut um 180° versetzt */
+  doppelt: boolean;
+}
+
+/** Längsnuten, Querbohrungen und nicht exportierte Elemente der Gestaltung */
+export function cadElemente(abschnitte: Abschnitt[]): Pick<CadAuftrag, 'nuten' | 'querbohrungen' | 'fehlt'> {
+  const k = kontur(abschnitte);
+  const L = k.length ? k[k.length - 1].x1 : 0;
+  const nuten: Laengsnut[] = [];
+  const querbohrungen: CadAuftrag['querbohrungen'] = [];
+  const fehlt = new Set<string>();
+  for (const s of k) {
+    const a = s.abschnitt;
+    for (const e of a.elemente) {
+      if (e.kind === 'passfeder') {
+        const m = passfederFuer(a.d);
+        if (!m || !(e.laenge > m.b)) {
+          fehlt.add(`Passfedernut in ${a.name} (keine Passfeder nach DIN 6885-1 für Ø${a.d})`);
+          continue;
+        }
+        const x0 = s.x0 + Math.max(0, e.xRel);
+        nuten.push({ x0, x1: Math.min(s.x1, x0 + e.laenge), b: m.b, rGrund: a.d / 2 - m.t1, rAussen: a.d / 2, rund: true, doppelt: e.anzahl === 2 });
+      } else if (e.kind === 'querbohrung') {
+        if (e.dL > 0) querbohrungen.push({ x: s.x0 + e.xRel, dL: e.dL, d: a.d });
+      } else if (e.kind === 'keilwelle') fehlt.add(`Profilwelle in ${a.name}`);
+    }
+    if (a.art === 'gewinde' && a.gewinde?.laengsnut) {
+      // vereinfacht: Breite wie die Passfeder nach DIN 6885-1, Grund 1 mm unter dem Kerndurchmesser; offen zum nahen Wellenende
+      const m = passfederFuer(a.d);
+      const d3 = kerndurchmesser(a.d, a.gewinde.P ?? wellenmutterSteigung(a.d));
+      if (m) {
+        const links = s.x0 + a.l / 2 < L / 2;
+        nuten.push({ x0: links ? s.x0 - 1 : s.x0, x1: links ? s.x1 : s.x1 + 1, b: m.b, rGrund: d3 / 2 - 1, rAussen: a.d / 2, rund: false, doppelt: false });
+      }
+    }
+  }
+  return { nuten, querbohrungen, fehlt: [...fehlt] };
 }
 
 export function cadAuftrag(format: CadFormat, name: string, abschnitte: Abschnitt[], bohrungen?: Bohrungen): CadAuftrag {
@@ -27,7 +83,7 @@ export function cadAuftrag(format: CadFormat, name: string, abschnitte: Abschnit
     // über die Stirnfläche hinaus verlängern, damit der Schnitt keine Fläche nur berührt
     return [[[aussen, 0], [aussen, pts[0][1]], ...pts] as Punkt[]];
   });
-  return { format, name: name.trim() || 'Welle', profil: p.segmente, bohrungen: innen };
+  return { format, name: name.trim() || 'Welle', profil: p.segmente, bohrungen: innen, ...cadElemente(abschnitte) };
 }
 
 /** Dateiname ohne Zeichen, die Betriebssysteme nicht mögen */

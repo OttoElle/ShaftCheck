@@ -38,7 +38,7 @@ import { lagersitz } from './lagerModel';
 import { Checkbox, Field, NochEinzugeben, NumberField, SelectField } from './ui';
 import { href } from './navigation';
 import { RZ_TABELLE } from './tabellen';
-import type { CadFormat } from './cad/auftrag';
+import { cadElemente, type CadFormat } from './cad/auftrag';
 export { dStrichFunktion } from './model';
 import { istDynamisch, lagerMax } from './EntwurfView';
 import { RwdrPanel } from './RwdrPanel';
@@ -1025,6 +1025,7 @@ function CadLeiste({ name, g, onKantenFasen }: { name: string; g: Gestaltung; on
   const [laeuft, setLaeuft] = useState<CadFormat | null>(null);
   const [fehler, setFehler] = useState<string>();
   const freieKanten = kantenFasen(g.abschnitte, g.bohrungen).some((a, i) => a !== g.abschnitte[i]);
+  const fehlt = cadElemente(g.abschnitte).fehlt;
   const exportieren = async (format: CadFormat) => {
     setLaeuft(format);
     setFehler(undefined);
@@ -1054,11 +1055,12 @@ function CadLeiste({ name, g, onKantenFasen }: { name: string; g: Gestaltung; on
       )}
       <Explain title="Was exportiert wird">
         <Hilfe
-          was="Die Welle der Gestaltung als Volumenkörper: Absätze, Kegel, Übergangsradien, Freistiche, umlaufende Nuten, Fasen und Radien an Außenkanten, Bohrungen von den Enden. Gewinde als Nennzylinder."
-          woher="Noch nicht enthalten: Passfedernuten, Querbohrungen, Längsnut im Gewinde und Profilwellen."
+          was="Die Welle der Gestaltung als Volumenkörper: Absätze, Kegel, Übergangsradien, Freistiche, umlaufende Nuten, Fasen und Radien an Außenkanten, Bohrungen von den Enden, Passfedernuten (Form A, Maße nach DIN 6885-1), Querbohrungen. Gewinde als Nennzylinder, die Längsnut für das Sicherungsblech vereinfacht (Breite wie Passfeder, Grund 1 mm unter dem Kerndurchmesser)."
+          woher="Noch nicht enthalten: Profilwellen."
           wofuer="Weiterkonstruieren im CAD (Creo, Onshape …). Beim ersten Export wird der CAD-Kern (OpenCascade, etwa 7 MB) nachgeladen, danach kommt er aus dem Browser-Cache."
         />
       </Explain>
+      {fehlt.length > 0 && <span className="hinweis-klein">Nicht im Export: {fehlt.join(', ')}.</span>}
       {laeuft && <span className="hinweis-klein">Beim ersten Mal wird der CAD-Kern geladen, das dauert einige Sekunden.</span>}
       {fehler && <span className="badge fail" title={fehler}>Export fehlgeschlagen: {fehler}</span>}
     </div>
