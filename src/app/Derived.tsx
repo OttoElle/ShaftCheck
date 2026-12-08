@@ -3,6 +3,7 @@
  * Ein Klick auf einen Wert blendet Formel, eingesetzte Zahlen und Normstelle ein.
  */
 import { createContext, useContext, useState, type ReactNode } from 'react';
+import { useKompakt } from './schritte';
 import { K1, k1Equation, type CrossSectionResult, type LoadType, type Material } from '../core';
 import { fmt } from './format';
 import type { Welle, Querschnitt } from './model';
@@ -26,9 +27,10 @@ export function DerivedBar({ items, titel }: { items: Derived[]; titel?: string 
   const imErgebnis = useContext(ImBerechnet);
   const [offen, setOffen] = useState<string>();
   const [aufState, setAuf] = useState(false);
+  const kompakt = useKompakt();
   const auf = imErgebnis || aufState;
   const sichtbar = items.filter((i) => i.wert !== undefined);
-  if (!sichtbar.length) return null;
+  if (kompakt || !sichtbar.length) return null;
   const aktiv = sichtbar.find((i) => i.key === offen);
   return (
     <div className={auf ? 'derived' : 'derived zu'}>

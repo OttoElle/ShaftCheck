@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useKompakt } from './schritte';
 
 /**
  * Erklärungen: Hinweistexte liegen hinter kleinen ⓘ-Symbolen, Diagramme sind anfangs aufgeklappt.
@@ -40,6 +41,7 @@ export function useInfo<T extends HTMLElement = HTMLDivElement>() {
 /** Erklärtext hinter einem ⓘ */
 export function Explain({ title, children }: { title?: ReactNode; children: ReactNode }) {
   const { open, toggle, ref } = useInfo();
+  if (useKompakt()) return null;
   return (
     <div className="explain-compact" ref={ref}>
       <InfoButton open={open} onClick={toggle} />
@@ -62,6 +64,7 @@ export function InfoPop({ children }: { children: ReactNode }) {
 
 /** Aufklappbarer Bereich (z. B. Diagramme), anfangs offen; zu = anfangs zugeklappt */
 export function Collapsible({ summary, children, zu }: { summary: ReactNode; children: ReactNode; zu?: boolean }) {
+  if (useKompakt()) return null;
   return (
     <details className="collapsible" open={!zu}>
       <summary>{summary}</summary>

@@ -16,12 +16,27 @@ interface Row {
   digits?: number;
 }
 
-export function ResultView({ result: r, art, diagramme, kerbe }: { result: CrossSectionResult; art: BauteilArt; diagramme?: ReactNode; kerbe?: { notch: Notch; d: number } }) {
+/** Beanspruchungsarten, die im Querschnitt vorkommen (Spalten der Ergebnistabelle) */
+function spalten(r: CrossSectionResult, art: BauteilArt): LoadType[] {
   const aktiv = (['zd', 'b', 't'] as LoadType[]).filter((l) => {
     const c = r.components[l];
     return (art === 'welle' || l !== 't') && (c.m !== 0 || c.a !== 0 || c.max !== 0);
   });
-  const cols: LoadType[] = aktiv.length ? aktiv : ['b'];
+  return aktiv.length ? aktiv : ['b'];
+}
+
+/** Befunde aller nicht erfüllten Sicherheiten eines Querschnitts (geführt im Ergebnis, kompakt die erste Hilfe) */
+export function querschnittBefunde(r: CrossSectionResult, art: BauteilArt, kerbe?: { notch: Notch; d: number }): Befund[] {
+  const nachweise = [
+    { name: ermuedung(r).name, S: ermuedung(r).S },
+    { name: 'bleibende Verformung', S: r.SF },
+    ...(r.SA !== undefined ? [{ name: 'Anriss der Randschicht', S: r.SA }] : []),
+  ];
+  return nachweise.filter((n) => n.S < r.Smin).map((n) => nachweisBefund(r, spalten(r, art), n.name, n.S, kerbe));
+}
+
+export function ResultView({ result: r, art, diagramme, kerbe }: { result: CrossSectionResult; art: BauteilArt; diagramme?: ReactNode; kerbe?: { notch: Notch; d: number } }) {
+  const cols = spalten(r, art);
   const c = r.components;
 
   const rows: Row[] = [
@@ -46,12 +61,6 @@ export function ResultView({ result: r, art, diagramme, kerbe }: { result: Cross
     { label: <>statische Stützwirkung K<sub>2F</sub></>, value: (l) => c[l].K2F, ref: '743-1 Tab. 3' },
     { label: <>Erhöhungsfaktor γ<sub>F</sub></>, value: (l) => c[l].gammaF, ref: '743-1 Tab. 2' },
     { label: 'Bauteilfließgrenze FK', unit: 'N/mm²', value: (l) => c[l].FK, ref: '743-1 Gl. (31)/(32)', digits: 1 },
-  ];
-
-  const nachweise = [
-    { name: ermuedung(r).name, S: ermuedung(r).S },
-    { name: 'bleibende Verformung', S: r.SF },
-    ...(r.SA !== undefined ? [{ name: 'Anriss der Randschicht', S: r.SA }] : []),
   ];
 
   const berechnet = (
@@ -114,7 +123,7 @@ export function ResultView({ result: r, art, diagramme, kerbe }: { result: Cross
   return (
     <Ergebnis
       kriterien={querschnittKriterien(r)}
-      befunde={nachweise.filter((n) => n.S < r.Smin).map((n) => nachweisBefund(r, cols, n.name, n.S, kerbe))}
+      befunde={querschnittBefunde(r, art, kerbe)}
       diagramme={diagramme}
       hinweise={r.notes.map((n) => ({ art: n.level, text: n.text }))}
       berechnet={berechnet}
@@ -204,9 +213,13 @@ function nachweisBefund(r: CrossSectionResult, cols: LoadType[], name: string, S
     const KF = k.notch.KF ?? 1;
     if (beta > 1.5) ursachen.push(<>Kerbwirkung β = {fmt(beta, 2)}{k.notch.alpha !== undefined ? <> (Formzahl α = {fmt(k.notch.alpha, 2)})</> : null}.</>);
     if (KF < 0.9) ursachen.push(<>Rauheit: K<sub>F</sub> = {fmt(KF, 2)}.</>);
+    // wirksamste Hilfe zuerst: Bei großem Fehlbetrag reicht Kerbe oder Oberfläche allein nicht, dann zuerst der Durchmesser
+    const faktorD = Math.cbrt(r.Smin / S);
+    const durchmesser = <>Größerer Durchmesser: die Spannungen sinken mit d³, für S = S<sub>min</sub> etwa um den Faktor {fmt(faktorD, 2)}.</>;
+    if (faktorD > 1.15) hilfen.push(durchmesser);
     if (beta > 1.8) hilfen.push(<>{kerbeEntschaerfen(kerbe?.notch, kerbe?.d)}</>);
     if (KF < 0.9) hilfen.push(<>Feinere Oberfläche im Kerbgrund, z. B. geschliffen statt gedreht.</>);
-    hilfen.push(<>Größerer Durchmesser: die Spannungen sinken mit d³, für S = S<sub>min</sub> etwa um den Faktor {fmt(Math.cbrt(r.Smin / S), 2)}.</>);
+    if (faktorD <= 1.15) hilfen.push(durchmesser);
     hilfen.push(<>Festerer Werkstoff oder Vergüten; bei hochfesten Stählen wirken Kerbe und Rauheit stärker.</>);
     if (k.KV <= 1) hilfen.push(<>Randschicht verfestigen (Festwalzen, Kugelstrahlen, Nitrieren), K<sub>V</sub> in den Grunddaten.</>);
     if (t4) hilfen.push(<>Lastspielzahl bzw. Kollektiv mit der Aufgabenstellung abgleichen: Weniger Lastwechsel heben die ertragbare Amplitude.</>);

@@ -20,6 +20,12 @@ const KA_LABEL = (
   </>
 );
 const STOSS_LABEL = 'Faktor Maximallast';
+const KA_KURZ = (
+  <>
+    K<sub>A</sub>
+  </>
+);
+const STOSS_KURZ = 'Max.-Faktor';
 
 export const KA_HILFE = (
   <Hilfe
@@ -41,8 +47,8 @@ export function Lastfaktoren(props: { werte: Faktoren; onChange: (patch: Partial
   const { werte: w, onChange, std } = props;
   return (
     <>
-      <NumberField label={KA_LABEL} value={w.KA} min={1} onChange={(KA) => onChange({ KA })} tabelle={KA_TABELLE} standard={std?.('KA', w.KA)} hint={KA_HILFE} />
-      <NumberField label={STOSS_LABEL} value={w.stossfaktor} min={1} onChange={(stossfaktor) => onChange({ stossfaktor })} standard={std?.('stossfaktor', w.stossfaktor)} hint={STOSS_HILFE} />
+      <NumberField label={KA_LABEL} kurz={KA_KURZ} value={w.KA} min={1} onChange={(KA) => onChange({ KA })} tabelle={KA_TABELLE} standard={std?.('KA', w.KA)} hint={KA_HILFE} />
+      <NumberField label={STOSS_LABEL} kurz={STOSS_KURZ} value={w.stossfaktor} min={1} onChange={(stossfaktor) => onChange({ stossfaktor })} standard={std?.('stossfaktor', w.stossfaktor)} hint={STOSS_HILFE} />
     </>
   );
 }
@@ -52,8 +58,8 @@ export function LastfaktorenAusEntwurf({ welleId, werte }: { welleId: string; we
   const h = href(welleId, 'entwurf');
   return (
     <>
-      <Uebernommen label={KA_LABEL} wert={fmt(werte.KA)} quelle="Entwurf" href={h} hint={KA_HILFE} />
-      <Uebernommen label={STOSS_LABEL} wert={fmt(werte.stossfaktor)} quelle="Entwurf" href={h} hint={STOSS_HILFE} />
+      <Uebernommen label={KA_LABEL} kurz={KA_KURZ} wert={fmt(werte.KA)} quelle="Entwurf" href={h} hint={KA_HILFE} />
+      <Uebernommen label={STOSS_LABEL} kurz={STOSS_KURZ} wert={fmt(werte.stossfaktor)} quelle="Entwurf" href={h} hint={STOSS_HILFE} />
     </>
   );
 }

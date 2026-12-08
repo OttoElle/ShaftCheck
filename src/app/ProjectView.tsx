@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Icon } from './Icons';
 import { BetriebGrunddaten, NachweisEinstellungenAbschnitt } from './BetriebView';
 import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../core';
 import { K1Diagramm } from './Diagrams';
@@ -9,9 +8,9 @@ import { NachweisSkizze, SicherheitsUebersicht } from './NachweisSkizze';
 import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain, Hilfe } from './help';
-import { kerbLabel, VERLAEUFE } from './labels';
-import { berechne, deffWirksam, ermuedung, kerbstellenStatus, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
-import { SCHRITTE, SectionWizard } from './SectionEditor';
+import { kerbLabel } from './labels';
+import { deffWirksam, kerbstellenStatus, querschnittAusKerbstelle, querschnittListe, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
+import { QuerschnittKompakt, SectionWizard } from './SectionEditor';
 import { Hinweise, Checkbox, Field, HerkunftWahl, NumberField, SelectField, StandardLeiste, PruefStatusKopf, Uebernommen } from './ui';
 import { querschnittPruefstellen, type Pruefstelle } from './pruefstellen';
 import { Hinzufuegen, ListenWerkzeug } from './liste';
@@ -23,7 +22,10 @@ import { markierer } from './standard';
 
 const GRUPPEN = Object.keys(MATERIAL_GROUP_LABELS) as MaterialGroup[];
 
-type Ansicht = 'zu' | 'uebersicht' | 'bearbeiten';
+type Ansicht = 'zu' | 'kompakt' | 'bearbeiten';
+
+/** Einmal mit „Fertig“ abgeschlossene Querschnitte öffnen kompakt, alle anderen geführt */
+const fertig = (q: Querschnitt) => (q.fortschritt ?? -1) >= 3;
 
 /** true, wenn der Standardwert auf der Wellenseite gerade als Eingabe zu sehen ist */
 function welleSichtbar(p: Welle, k: string): boolean {
@@ -230,12 +232,21 @@ export function NachweisSeite(props: {
     if (props.initialOffen) init[props.initialOffen] = 'bearbeiten';
     return init;
   });
-  const zeige = (id: string, a: Ansicht, exklusiv = false) =>
+  const [start, setStart] = useState<Record<string, number | undefined>>({});
+  const zeige = (id: string, a: Ansicht, exklusiv = false, schritt?: number) => {
+    setStart((s) => ({ ...s, [id]: schritt }));
     setAnsicht((s) => {
       const next: Record<string, Ansicht> = exklusiv ? {} : { ...s };
       next[id] = a;
       return next;
     });
+  };
+  /** Querschnitt öffnen: abgeschlossene kompakt, sonst geführt */
+  const oeffne = (id: string) => {
+    const q = p.querschnitte.find((x) => x.id === id);
+    zeige(id, q && fertig(q) ? 'kompakt' : 'bearbeiten', true);
+    scrollZu(id);
+  };
 
   const addQuerschnitt = () => {
     const last = p.querschnitte[p.querschnitte.length - 1];
@@ -298,22 +309,13 @@ export function NachweisSeite(props: {
       </section>
       <NachweisSkizze
         p={p}
-        onOeffnen={(id) => {
-          zeige(id, 'bearbeiten', true);
-          scrollZu(id);
-        }}
+        onOeffnen={oeffne}
         onAnlegen={(kid) => {
           const k = kerbstellen.find((x) => x.id === kid);
           if (k) anlegen([k]);
         }}
       />
-      <SicherheitsUebersicht
-        p={p}
-        onOeffnen={(id) => {
-          zeige(id, 'bearbeiten', true);
-          scrollZu(id);
-        }}
-      />
+      <SicherheitsUebersicht p={p} onOeffnen={oeffne} />
       {p.querschnitte.length > 0 && (
         <Explain title="Welche Querschnitte nachzuweisen sind">
           Nachzuweisen sind alle Stellen, an denen Kerbe und Belastung zusammentreffen: Absätze an Lager- und Zahnradsitzen,
@@ -329,7 +331,8 @@ export function NachweisSeite(props: {
           p={p}
           q={q}
           ansicht={ansicht[q.id] ?? 'zu'}
-          setAnsicht={(a) => zeige(q.id, a, a === 'bearbeiten')}
+          start={start[q.id]}
+          setAnsicht={(a, schritt) => zeige(q.id, a, a === 'bearbeiten', schritt)}
           onChange={updateQ}
           naechster={naechsterOffen(i)?.name}
           onConfirm={() => {
@@ -369,7 +372,8 @@ function QuerschnittKarte(props: {
   p: Welle;
   q: Querschnitt;
   ansicht: Ansicht;
-  setAnsicht: (a: Ansicht) => void;
+  start?: number;
+  setAnsicht: (a: Ansicht, schritt?: number) => void;
   onChange: (q: Querschnitt) => void;
   onConfirm: () => void;
   naechster?: string;
@@ -382,7 +386,7 @@ function QuerschnittKarte(props: {
   return (
     <section id={`qs-${q.id}`} className={`card fold qs ${ansicht}`}>
       <div className="fold-head-row">
-        <button className="fold-head" aria-expanded={offen} onClick={() => props.setAnsicht(offen ? 'zu' : 'uebersicht')}>
+        <button className="fold-head" aria-expanded={offen} onClick={() => props.setAnsicht(offen ? 'zu' : fertig(q) ? 'kompakt' : 'bearbeiten')}>
           <span className="chevron" aria-hidden>▸</span>
           <span className={`k-tag ${props.pruefstelle.status}`}>{props.kennung}</span>
           <span className="fold-title">{wirksam(p, q).name}</span>
@@ -392,66 +396,31 @@ function QuerschnittKarte(props: {
         </button>
         <div className="qs-status">
           <PruefStatusKopf {...props.pruefstelle} />
-          {ansicht !== 'bearbeiten' && (
-            <button className="primary" onClick={() => props.setAnsicht('bearbeiten')}>
-              <Icon name="oeffnen" /> Öffnen
+          {ansicht === 'bearbeiten' ? (
+            fertig(q) && (
+              <button onClick={() => props.setAnsicht('kompakt')} title="Nur die Eingabefelder, ohne Erklärungen">
+                Kompakt
+              </button>
+            )
+          ) : (
+            <button className={fertig(q) ? undefined : 'primary'} onClick={() => props.setAnsicht('bearbeiten')} title="Schritt für Schritt mit Erklärungen">
+              Schritte
             </button>
           )}
           <ListenWerkzeug was="Querschnitt" i={0} n={1} onDuplizieren={props.onDuplicate} onLoeschen={props.onRemove} />
         </div>
       </div>
 
-      {ansicht === 'uebersicht' && (
-        <div className="fold-body">
-          <Uebersicht p={p} q={q} />
+      {ansicht === 'kompakt' && (
+        <div className="fold-body kompakt-body">
+          <QuerschnittKompakt projekt={p} querschnitt={q} onChange={props.onChange} onSchritt={(i) => props.setAnsicht('bearbeiten', i)} />
         </div>
       )}
       {ansicht === 'bearbeiten' && (
         <div className="fold-body">
-          <SectionWizard projekt={p} querschnitt={q} onChange={props.onChange} onConfirm={props.onConfirm} naechster={props.naechster} />
+          <SectionWizard key={props.start ?? -1} projekt={p} querschnitt={q} onChange={props.onChange} onConfirm={props.onConfirm} naechster={props.naechster} start={props.start} />
         </div>
       )}
     </section>
-  );
-}
-
-function Uebersicht({ p, q: qEingabe }: { p: Welle; q: Querschnitt }) {
-  const q = wirksam(p, qEingabe);
-  const n = q.notch;
-  const { result, fehler } = berechne(p, q);
-  const masse: string[] = [`d = ${fmt(q.d)} mm`];
-  if ('D' in n) masse.push(`D = ${fmt(n.D)} mm`);
-  if ('r' in n) masse.push(`r = ${fmt(n.r)} mm`);
-  if (n.kind === 'rechtecknut') masse.push(`m = ${fmt(n.m)} mm`);
-  if (n.kind === 'querbohrung') masse.push(`dL = ${fmt(n.dL)} mm`);
-  if (n.kind === 'passfeder') masse.push(`${n.anzahl} Passfeder${n.anzahl === 2 ? 'n' : ''}`);
-  const lasten = (['Mb', 'Mt', 'F'] as const)
-    .filter((k) => (k !== 'Mt' || p.art === 'welle') && q.lasten[k].verlauf !== 'keine')
-    .map((k) => {
-      const { m, a } = mittelAmplitude(q.lasten[k]);
-      const v = VERLAEUFE.find((x) => x.v === q.lasten[k].verlauf)?.label;
-      const unit = k === 'F' ? 'N' : 'Nm';
-      return `${k === 'Mb' ? 'Mb' : k === 'Mt' ? 'Mt' : 'F'}: ${fmt(m, 1)} ± ${fmt(a, 1)} ${unit} (${v})`;
-    });
-  const items: [string, string][] = [
-    [SCHRITTE[0], `${kerbLabel(n.kind)}; ${masse.join(', ')}`],
-    [SCHRITTE[1], `Rz = ${fmt(q.oberflaeche.Rz)} µm`],
-    [SCHRITTE[2], (q.lastQuelle === 'entwurf' && p.entwurf ? 'aus Entwurf: ' : '') + (lasten.length ? `${lasten.join('; ')}; KA = ${fmt(q.KA)}; Fall ${q.lastfall}${q.stossfaktor !== 1 ? `, Faktor Maximalbelastung ${fmt(q.stossfaktor)}` : ''}` : 'keine Lasten')],
-    [
-      SCHRITTE[3],
-      result && !fehler
-        ? `${result.teil4 ? 'S' : 'SD'} = ${fmtS(ermuedung(result).S)}, SF = ${fmtS(result.SF)}${result.SA !== undefined ? `, SA = ${fmtS(result.SA)}` : ''} (Smin = ${fmtS(result.Smin)})`
-        : (fehler ?? ''),
-    ],
-  ];
-  return (
-    <dl className="overview">
-      {items.map(([k, v]) => (
-        <div key={k}>
-          <dt>{k}</dt>
-          <dd>{v}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }

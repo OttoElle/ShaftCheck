@@ -3,6 +3,7 @@ import { fmt } from './format';
 import { STATUS_TEXT, type PruefStatus } from './labels';
 import { istAusdruck, merkeTerm, rechne, termFuer } from './rechnen';
 import { Hilfe, InfoButton, useInfo } from './help';
+import { useKompakt } from './schritte';
 import { geaenderteStandardKeys, offeneStandardKeys, ohne, zuruecksetzen, type StandardMarke, type Standardwerte } from './standard';
 
 /** Kennzeichnung eines noch nicht geprüften Standardwerts; ein Klick übernimmt den Wert bewusst */
@@ -44,9 +45,10 @@ export function StandardLeiste(props: {
   setze: (std: Standardwerte) => void;
   patch?: (patch: Record<string, unknown>) => void;
 }) {
+  const kompakt = useKompakt();
   const offen = offeneStandardKeys(props.std, props.obj, props.passt);
   const geaendert = props.patch ? geaenderteStandardKeys(props.std, props.obj, props.passt) : [];
-  if (!offen.length && !geaendert.length) return null;
+  if (kompakt || (!offen.length && !geaendert.length)) return null;
   return (
     <div className={offen.length ? 'std-leiste' : 'std-leiste ruhig'}>
       {offen.length > 0 && (
@@ -77,6 +79,8 @@ export function StandardLeiste(props: {
  */
 export function Field(props: {
   label: ReactNode;
+  /** kurze Bezeichnung für die Kompaktansicht */
+  kurz?: ReactNode;
   unit?: string;
   hint?: ReactNode;
   /** Tabelle zum Auswählen des Werts; wird über eine kleine Schaltfläche aufgeklappt */
@@ -94,6 +98,19 @@ export function Field(props: {
   const [tabOffen, setTabOffen] = useState(false);
   const showHint = props.hint && open;
   const unitStil = props.unit ? ({ '--unit-ch': props.unit.length } as CSSProperties) : undefined;
+  if (useKompakt()) {
+    return (
+      <span className={['kompakt-feld', props.standard?.aktiv ? 'std' : ''].filter(Boolean).join(' ')}>
+        <label className="kompakt-label" htmlFor={id}>
+          {props.kurz ?? props.label}
+        </label>
+        <span className={props.unit ? 'eingabe mit-unit' : 'eingabe'} style={unitStil}>
+          {props.children(id)}
+          {props.unit && <span className="unit">{props.unit}</span>}
+        </span>
+      </span>
+    );
+  }
   return (
     <div className={['field', tabOffen ? 'field-wide' : '', props.standard?.aktiv ? 'std' : ''].filter(Boolean).join(' ')} ref={ref}>
       <div className="field-label">
@@ -127,8 +144,16 @@ export function Field(props: {
  * Feldzustand „übernommen“: Der Wert gehört einem anderen Modul (z. B. den Grunddaten) und wird hier nur angezeigt.
  * Das Etikett nennt die Quelle und führt dorthin; fehlt der Wert, sagt das Feld, wo er einzugeben ist.
  */
-export function Uebernommen(props: { label: ReactNode; wert?: ReactNode; unit?: string; quelle: string; href?: string; hint?: ReactNode }) {
+export function Uebernommen(props: { label: ReactNode; kurz?: ReactNode; wert?: ReactNode; unit?: string; quelle: string; href?: string; hint?: ReactNode }) {
   const fehlt = props.wert === undefined || props.wert === '';
+  if (useKompakt())
+    return (
+      <span className="kompakt-feld kompakt-wert">
+        <span className="kompakt-label">{props.kurz ?? props.label}</span>
+        <span className={fehlt ? 'wert fehlt' : 'wert'}>{fehlt ? 'fehlt' : <>{props.wert}{props.unit && <> {props.unit}</>}</>}</span>
+        <a className="kompakt-quelle" href={props.href}>{props.quelle}</a>
+      </span>
+    );
   return (
     <Field
       label={props.label}
@@ -154,13 +179,15 @@ export function Uebernommen(props: { label: ReactNode; wert?: ReactNode; unit?: 
  * Gleicher Text in allen Modulen; beim Wechsel auf „eigene Eingabe“ übernimmt der Aufrufer den zuletzt übernommenen Wert.
  */
 export function HerkunftWahl<T extends string>(props: { label: ReactNode; value: T; aus: T; eigen: T; modul: string; detail?: string; onChange: (v: T) => void; was?: ReactNode }) {
+  const kompakt = useKompakt();
   return (
     <SelectField
       label={props.label}
+      kurz="Herkunft"
       value={props.value}
       options={[
-        { value: props.aus, label: `aus ${props.modul}${props.detail ? ` (${props.detail})` : ''}` },
-        { value: props.eigen, label: 'eigene Eingabe' },
+        { value: props.aus, label: kompakt ? props.modul : `aus ${props.modul}${props.detail ? ` (${props.detail})` : ''}` },
+        { value: props.eigen, label: kompakt ? 'eigen' : 'eigene Eingabe' },
       ]}
       onChange={props.onChange}
       hint={<Hilfe was={props.was} wofuer={<>Aus {props.modul}: Der Wert wird übernommen und folgt Änderungen dort. Eigene Eingabe: von Hand, ausgehend vom zuletzt übernommenen Wert.</>} />}
@@ -260,6 +287,7 @@ export function zeigeZahl(v: number): string {
 /** Zahleneingabe mit deutschem Dezimalkomma */
 export function NumberField(props: {
   label: ReactNode;
+  kurz?: ReactNode;
   value: number | undefined;
   onChange: (v: number) => void;
   unit?: string;
@@ -283,6 +311,7 @@ export function NumberField(props: {
   return (
     <Field
       label={props.label}
+      kurz={props.kurz}
       unit={props.unit}
       hint={props.hint}
       standard={props.standard}
@@ -334,6 +363,7 @@ export function NumberField(props: {
 
 export function SelectField<T extends string | number>(props: {
   label: ReactNode;
+  kurz?: ReactNode;
   value: T;
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
@@ -344,7 +374,7 @@ export function SelectField<T extends string | number>(props: {
   tabelle?: (schliessen: () => void) => ReactNode;
 }) {
   return (
-    <Field label={props.label} hint={props.hint} standard={props.standard} optional={props.optional} tabelle={props.tabelle}>
+    <Field label={props.label} kurz={props.kurz} hint={props.hint} standard={props.standard} optional={props.optional} tabelle={props.tabelle}>
       {(id) => (
         <select
           id={id}
@@ -376,8 +406,10 @@ export function BildWahl<T extends string>(props: {
   standard?: StandardMarke;
   /** über die ganze Zeile des Rasters */
   breit?: boolean;
+  kurz?: ReactNode;
 }) {
   const { open, rechts, toggle, ref } = useInfo();
+  if (useKompakt()) return <SelectField label={props.label} kurz={props.kurz} value={props.value} options={props.options} onChange={props.onChange} standard={props.standard} />;
   return (
     <div className={['field', props.breit ? 'field-wide' : '', props.standard?.aktiv ? 'std' : ''].filter(Boolean).join(' ')} ref={ref}>
       <div className="field-label">
@@ -414,6 +446,13 @@ export function BildWahl<T extends string>(props: {
 
 export function Checkbox(props: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void; standard?: StandardMarke; hint?: ReactNode }) {
   const { open, rechts, toggle, ref } = useInfo<HTMLSpanElement>();
+  if (useKompakt())
+    return (
+      <label className={props.standard?.aktiv ? 'kompakt-feld checkbox std' : 'kompakt-feld checkbox'}>
+        <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
+        {props.label}
+      </label>
+    );
   return (
     <span className={props.standard?.aktiv ? 'checkbox-row std' : 'checkbox-row'} ref={ref}>
       <label className="checkbox">
@@ -445,7 +484,8 @@ export type Hinweis = { art: 'info' | 'warn'; text: ReactNode } | string;
 
 /** Hinweise in einer Form (statt eigener Listen je Modul); ein Text ohne Art ist eine Information */
 export function Hinweise({ liste }: { liste: Hinweis[] }) {
-  const h = liste.map((x) => (typeof x === 'string' ? { art: 'info' as const, text: x } : x));
+  const kompakt = useKompakt();
+  const h = liste.map((x) => (typeof x === 'string' ? { art: 'info' as const, text: x } : x)).filter((x) => !kompakt || x.art === 'warn');
   if (!h.length) return null;
   return (
     <ul className="notes">
