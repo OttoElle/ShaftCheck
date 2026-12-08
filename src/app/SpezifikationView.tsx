@@ -5,19 +5,21 @@
 import { useState, type ReactNode } from 'react';
 import { GEO_TABELLEN, kontur, LAENGEN_KLASSE_NAME, winkelText, type Abschnitt, type Eigenschaft, type GeoKlasse, type Groessenmass, type LaengenKlasse, type SpezStatus } from '../core';
 import { Bereiche, Kopf } from './bereiche';
+import { Ergebnis } from './ergebnis';
+import { Icon } from './Icons';
 import { fmt } from './format';
 import { Explain, Hilfe } from './help';
 import type { Welle } from './model';
 import { href } from './navigation';
-import { allgemeinText, spezifikationsDaten, spezifikationZahlen, type SpezifikationEinstellungen, type SpezifikationsDaten } from './spezifikationModel';
+import { allgemeinText, offeneVorschlaege, spezifikationPruefung, spezifikationsDaten, spezifikationZahlen, type AngabeWahl, type SpezEigenschaft, type SpezifikationEinstellungen, type SpezifikationsDaten } from './spezifikationModel';
 import { markierer } from './standard';
-import { Hinweise, NumberField, SelectField, StandardLeiste, Uebernommen, type Hinweis } from './ui';
+import { NumberField, SelectField, StandardLeiste, Uebernommen, type Hinweis } from './ui';
 import { Mittellinie, WellenKontur } from './wellenZeichnung';
 
-export const STATUS_NAME: Record<SpezStatus, string> = { funktion: 'einzeln angeben', norm: 'eigene Norm', allgemein: 'allgemein' };
-const STATUS_FUELLUNG: Record<SpezStatus, string> = { funktion: '#fbe3cf', norm: 'var(--accent-soft)', allgemein: 'var(--surface-2)' };
-const STATUS_TEXT: Record<SpezStatus, string> = { funktion: '#b4400a', norm: 'var(--accent)', allgemein: 'var(--muted)' };
-const RANG: Record<SpezStatus, number> = { allgemein: 0, norm: 1, funktion: 2 };
+export const STATUS_NAME: Record<SpezStatus, string> = { funktion: 'Angabe fehlt', einzeln: 'einzeln', norm: 'eigene Norm', allgemein: 'allgemein' };
+const STATUS_FUELLUNG: Record<SpezStatus, string> = { funktion: '#fbe3cf', einzeln: 'var(--ok-soft)', norm: 'var(--na-soft)', allgemein: 'var(--surface-2)' };
+const STATUS_TEXT: Record<SpezStatus, string> = { funktion: '#b4400a', einzeln: 'var(--ok)', norm: 'var(--na)', allgemein: 'var(--muted)' };
+const RANG: Record<SpezStatus, number> = { allgemein: 0, einzeln: 1, norm: 2, funktion: 3 };
 
 /** Zulässige Abweichung als Text */
 export function zulaessigText(x: Eigenschaft, geo: GeoKlasse): string {
@@ -65,7 +67,8 @@ export function Toleranzlandkarte(props: { p: Welle; d: SpezifikationsDaten; aus
   const labels = k.map((st) => {
     const a = st.abschnitt;
     const dx = d.eigenschaften.find((x) => x.id === `${a.id}:d`);
-    const text = a.art === 'kegel' ? 'Kegel' : a.art === 'gewinde' ? `M${fmt(a.d)}` : `Ø${fmt(a.d)}${dx?.tol !== undefined ? ` ±${fmt(dx.tol)}` : ''}`;
+    const feld = dx?.angabe && dx.vorschlag?.eingabe === 'wellenfeld' ? dx.angabe.text.replace(/\s*\(.*\)$/, '') : undefined;
+    const text = a.art === 'kegel' ? 'Kegel' : a.art === 'gewinde' ? `M${fmt(a.d)}` : `Ø${fmt(a.d)}${feld ? ` ${feld}` : dx?.tol !== undefined ? ` ±${fmt(dx.tol)}` : ''}`;
     const xm = X((st.x0 + st.x1) / 2);
     const w = text.length * 6.4 + 6;
     let e = 0;
@@ -79,7 +82,7 @@ export function Toleranzlandkarte(props: { p: Welle; d: SpezifikationsDaten; aus
   const hoehe = yU + 58;
   // Füllung nach dem Mantel (Durchmesser); Schultern und Elemente zeigen ihren Status eigens
   const status = (a: Abschnitt) => d.eigenschaften.find((x) => x.id === `${a.id}:d`)?.status ?? abschnittStatus(d.eigenschaften, a.id);
-  const schultern = d.eigenschaften.filter((x) => x.status === 'funktion' && /:schulter-(links|rechts)$/.test(x.id));
+  const schultern = d.eigenschaften.filter((x) => (x.status === 'funktion' || x.status === 'einzeln') && /:schulter-(links|rechts)$/.test(x.id));
   const bezug = (x: number, y: number, name: string) => (
     <g key={name}>
       <path d={`M${x - 6} ${y} h12 l-6 -8 z`} fill="var(--text)" />
@@ -125,7 +128,7 @@ export function Toleranzlandkarte(props: { p: Welle; d: SpezifikationsDaten; aus
           const r0 = ((links ? nb?.dr : nb?.dl) ?? 0) / 2;
           const r1 = st.abschnitt.d / 2;
           return (
-            <g key={x.id} stroke={STATUS_TEXT.funktion} strokeWidth={3}>
+            <g key={x.id} stroke={STATUS_TEXT[x.status]} strokeWidth={3}>
               <title>{`${st.abschnitt.name}, ${x.element}: ${x.grund ?? ''}`}</title>
               <line x1={xs} x2={xs} y1={yM - r0 * s} y2={yM - r1 * s} />
               <line x1={xs} x2={xs} y1={yM + r0 * s} y2={yM + r1 * s} />
@@ -173,7 +176,8 @@ export function Toleranzlandkarte(props: { p: Welle; d: SpezifikationsDaten; aus
         })()}
       </svg>
       <figcaption className="muted">
-        <span className="spez-legende" style={{ background: STATUS_FUELLUNG.funktion }} /> Funktionsfläche, braucht Einzelangaben (kräftige Linie: Anlageschulter){' '}
+        <span className="spez-legende" style={{ background: STATUS_FUELLUNG.funktion }} /> Funktionsfläche ohne Einzelangabe{' '}
+        <span className="spez-legende" style={{ background: STATUS_FUELLUNG.einzeln }} /> einzeln spezifiziert (kräftige Linie: Anlageschulter){' '}
         <span className="spez-legende" style={{ background: STATUS_FUELLUNG.norm }} /> eigene Norm (Gewinde, Profil){' '}
         <span className="spez-legende" style={{ background: STATUS_FUELLUNG.allgemein }} /> Allgemeintoleranz genügt. Maße mit der Abweichung nach Allgemeintoleranz; A, B, C sind die Bezüge. Klick auf einen Abschnitt filtert die Tabelle.
       </figcaption>
@@ -181,12 +185,20 @@ export function Toleranzlandkarte(props: { p: Welle; d: SpezifikationsDaten; aus
   );
 }
 
+/** Aktionen der Tabelle: Vorschlag bestätigen, eigenen Wert setzen, Wahl zurücknehmen, bewusst allgemein lassen */
+export interface AngabeAktionen {
+  bestaetigen: (x: SpezEigenschaft) => void;
+  eigen: (x: SpezEigenschaft, wert: string) => void;
+  zuruecknehmen: (x: SpezEigenschaft) => void;
+  allgemein: (x: SpezEigenschaft) => void;
+}
+
 /** Tabelle aller Eigenschaften, nach Abschnitten gruppiert */
-export function EigenschaftenTabelle(props: { p: Welle; d: SpezifikationsDaten; geo: GeoKlasse; filter?: (x: Eigenschaft) => boolean }) {
+export function EigenschaftenTabelle(props: { p: Welle; d: SpezifikationsDaten; geo: GeoKlasse; filter?: (x: SpezEigenschaft) => boolean; aktionen?: AngabeAktionen }) {
   const { p, d } = props;
   const k = p.gestaltung ? kontur(p.gestaltung.abschnitte) : [];
   const liste = d.eigenschaften.filter(props.filter ?? (() => true));
-  const gruppen: { titel: string; zeilen: Eigenschaft[] }[] = [];
+  const gruppen: { titel: string; zeilen: SpezEigenschaft[] }[] = [];
   for (const st of k) {
     const z = liste.filter((x) => x.abschnittId === st.abschnitt.id);
     const a = st.abschnitt;
@@ -196,6 +208,7 @@ export function EigenschaftenTabelle(props: { p: Welle; d: SpezifikationsDaten; 
   const rest = liste.filter((x) => !x.abschnittId);
   if (rest.length) gruppen.push({ titel: 'Welle gesamt und Bohrungen', zeilen: rest });
   if (!gruppen.length) return <p className="hint">Keine Eigenschaften für diese Auswahl.</p>;
+  const spalten = props.aktionen ? 6 : 5;
   return (
     <div className="table-wrap">
       <table className="values spez-tabelle">
@@ -204,13 +217,14 @@ export function EigenschaftenTabelle(props: { p: Welle; d: SpezifikationsDaten; 
             <th>Formelement</th>
             <th>Eigenschaft</th>
             <th className="num">Nennmaß</th>
-            <th className="num">zulässige Abweichung</th>
+            <th className="num">Zeichnungsangabe bzw. zulässige Abweichung</th>
             <th>Status</th>
+            {props.aktionen && <th />}
           </tr>
         </thead>
         <tbody>
           {gruppen.map((gr) => (
-            <SpezGruppe key={gr.titel} titel={gr.titel} zeilen={gr.zeilen} geo={props.geo} />
+            <SpezGruppe key={gr.titel} titel={gr.titel} zeilen={gr.zeilen} geo={props.geo} spalten={spalten} aktionen={props.aktionen} />
           ))}
         </tbody>
       </table>
@@ -218,34 +232,98 @@ export function EigenschaftenTabelle(props: { p: Welle; d: SpezifikationsDaten; 
   );
 }
 
-function SpezGruppe({ titel, zeilen, geo }: { titel: string; zeilen: Eigenschaft[]; geo: GeoKlasse }) {
+function SpezGruppe({ titel, zeilen, geo, spalten, aktionen }: { titel: string; zeilen: SpezEigenschaft[]; geo: GeoKlasse; spalten: number; aktionen?: AngabeAktionen }) {
   return (
     <>
       <tr className="spez-gruppe">
-        <td colSpan={5}>{titel}</td>
+        <td colSpan={spalten}>{titel}</td>
       </tr>
-      {zeilen.map((x) => {
-        const zul = zulaessigText(x, geo);
-        const offen = x.status === 'funktion' && x.tol === undefined && !!x.geo && zul === 'nicht begrenzt';
-        return (
-          <tr key={x.id}>
-            <td>{x.element}</td>
-            <td>
-              {x.name}
-              {(x.grund || x.hinweis) && <div className="hint">{x.status === 'funktion' ? x.grund : (x.hinweis ?? x.grund)}</div>}
-            </td>
-            <td className="num">{nennText(x)}</td>
-            <td className="num" title={x.quelle}>
-              <span className={offen ? 'error' : zul === 'nicht begrenzt' || zul.startsWith('nach') ? 'muted' : undefined}>{zul}</span>
-              <div className="hint">{zul === 'nicht begrenzt' ? x.quelle.replace(/^nicht begrenzt:?\s*\(?/, '').replace(/\)$/, '') : x.quelle}</div>
-            </td>
-            <td>
-              <span className={`spez-status ${x.status}`}>{STATUS_NAME[x.status]}</span>
-            </td>
-          </tr>
-        );
-      })}
+      {zeilen.map((x) => (
+        <SpezZeile key={x.id} x={x} geo={geo} aktionen={aktionen} />
+      ))}
     </>
+  );
+}
+
+function SpezZeile({ x, geo, aktionen }: { x: SpezEigenschaft; geo: GeoKlasse; aktionen?: AngabeAktionen }) {
+  const [bearbeiten, setBearbeiten] = useState(false);
+  const zul = zulaessigText(x, geo);
+  const offen = x.status === 'funktion' && zul === 'nicht begrenzt';
+  const ang = x.angabe;
+  const quelleKurz = zul === 'nicht begrenzt' ? x.quelle.replace(/^nicht begrenzt:?\s*\(?/, '').replace(/\)$/, '') : x.quelle;
+  const startwert = ang ? (x.angabe?.herkunft === 'eigen' ? ang.text.replace(/\s*Ⓔ?\s*\(.*\)$/, '').replace(/^[^\d+−-]*\s/, '') : x.vorschlag?.wert) : x.vorschlag?.wert;
+  const einheit = x.vorschlag?.eingabe === 'rz' ? 'µm' : x.vorschlag?.eingabe === 'zahl' || (!x.vorschlag && x.art !== 'durchmesser') ? 'mm' : '';
+  return (
+    <tr className={ang?.herkunft === 'vorschlag' ? 'spez-vorschlag' : undefined}>
+      <td>{x.element}</td>
+      <td>
+        {x.name}
+        {(x.grund || x.hinweis) && <div className="hint">{x.status === 'funktion' || x.status === 'einzeln' ? (x.grund ?? x.hinweis) : (x.hinweis ?? x.grund)}</div>}
+      </td>
+      <td className="num">{nennText(x)}</td>
+      <td className="num">
+        {bearbeiten && aktionen ? (
+          <form
+            className="spez-eingabe"
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              const w = String(new FormData(ev.currentTarget).get('wert') ?? '').trim();
+              if (w) aktionen.eigen(x, w);
+              setBearbeiten(false);
+            }}
+          >
+            {x.vorschlag?.symbol && <span>{x.vorschlag.symbol}</span>}
+            <input name="wert" defaultValue={startwert} autoFocus aria-label="Angabe" placeholder={x.art === 'durchmesser' ? 'z. B. k6' : 'Wert'} />
+            {einheit && <span className="unit">{einheit}</span>}
+            {x.vorschlag?.bezug && <span>{x.vorschlag.bezug}</span>}
+            <button type="submit" title="Übernehmen">
+              <Icon name="check" />
+            </button>
+          </form>
+        ) : ang ? (
+          <>
+            <strong className={ang.fehler ? 'error' : undefined}>{ang.text}</strong>
+            {ang.fehler && <div className="hint error">{ang.fehler}</div>}
+            <div className="hint">
+              {ang.herkunft === 'vorschlag' ? 'Vorschlag: ' : ''}
+              {x.angabe!.quelle}
+            </div>
+          </>
+        ) : (
+          <>
+            <span className={offen ? 'error' : zul === 'nicht begrenzt' || zul.startsWith('nach') ? 'muted' : undefined}>{zul}</span>
+            <div className="hint">{x.bewusstAllgemein ? `bewusst allgemein · ${quelleKurz}` : quelleKurz}</div>
+          </>
+        )}
+      </td>
+      <td>
+        <span className={`spez-status ${x.status}`}>{ang?.herkunft === 'vorschlag' ? 'Vorschlag' : STATUS_NAME[x.status]}</span>
+      </td>
+      {aktionen && (
+        <td className="spez-aktionen">
+          {ang?.herkunft === 'vorschlag' && !bearbeiten && (
+            <button className="icon-btn" title="Vorschlag übernehmen" onClick={() => aktionen.bestaetigen(x)}>
+              <Icon name="check" />
+            </button>
+          )}
+          {(ang || x.status === 'funktion' || x.bewusstAllgemein) && !bearbeiten && x.vorschlag?.eingabe !== 'text' && (
+            <button className="icon-btn" title="Eigenen Wert angeben" onClick={() => setBearbeiten(true)}>
+              <Icon name="edit" />
+            </button>
+          )}
+          {(ang?.herkunft === 'eigen' || x.bewusstAllgemein || (ang?.herkunft === 'bestaetigt' && x.vorschlag?.eingabe !== 'rz' && x.vorschlag?.eingabe !== 'text')) && (
+            <button className="icon-btn" title={x.bewusstAllgemein ? 'Doch einzeln angeben' : 'Zurück zum Vorschlag'} onClick={() => aktionen.zuruecknehmen(x)}>
+              ↺
+            </button>
+          )}
+          {(x.status === 'einzeln' || x.status === 'funktion') && x.vorschlag?.eingabe !== 'rz' && (
+            <button className="icon-btn" title="Bewusst der Allgemeintoleranz überlassen" onClick={() => aktionen.allgemein(x)}>
+              <Icon name="trash" />
+            </button>
+          )}
+        </td>
+      )}
+    </tr>
   );
 }
 
@@ -278,7 +356,7 @@ export function spezifikationHinweise(p: Welle, d: SpezifikationsDaten, s: Spezi
   return h;
 }
 
-type Filter = 'alle' | 'funktion' | 'allgemein';
+type Filter = 'alle' | 'funktion' | 'vorschlag' | 'allgemein';
 
 export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
   const s = p.spezifikation!;
@@ -290,7 +368,37 @@ export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<
   const [filter, setFilter] = useState<Filter>('alle');
   const g = p.gestaltung;
   const konturText = g?.abschnitte.length ? `${g.abschnitte.length} Abschnitte, L = ${fmt(kontur(g.abschnitte).reduce((m, x) => Math.max(m, x.x1), 0), 1)} mm` : undefined;
-  const filterFn = (x: Eigenschaft) => (!auswahl || x.abschnittId === auswahl) && (filter === 'alle' || (filter === 'funktion' ? x.status !== 'allgemein' : x.status === 'allgemein'));
+  const offen = offeneVorschlaege(d);
+  const pruef = spezifikationPruefung(p, d);
+  const waehle = (id: string, w: AngabeWahl | undefined) => {
+    const angaben = { ...(s.angaben ?? {}) };
+    if (w) angaben[id] = w;
+    else delete angaben[id];
+    setS({ angaben });
+  };
+  const setzeRz = (x: SpezEigenschaft, wert: string) => {
+    const rz = Number(wert.replace(',', '.').replace(/^Rz\s*/i, ''));
+    if (!g || !x.abschnittId || !(rz > 0)) return;
+    set({ gestaltung: { ...g, abschnitte: g.abschnitte.map((a) => (a.id === x.abschnittId ? { ...a, Rz: rz } : a)) } });
+  };
+  const aktionen: AngabeAktionen = {
+    bestaetigen: (x) => (x.vorschlag?.eingabe === 'rz' ? setzeRz(x, x.vorschlag.wert) : waehle(x.id, { art: 'bestaetigt' })),
+    eigen: (x, wert) => (x.vorschlag?.eingabe === 'rz' ? setzeRz(x, wert) : waehle(x.id, { art: 'eigen', wert })),
+    zuruecknehmen: (x) => waehle(x.id, undefined),
+    allgemein: (x) => waehle(x.id, { art: 'allgemein' }),
+  };
+  const alleUebernehmen = () => {
+    const angaben = { ...(s.angaben ?? {}) };
+    let ab = g?.abschnitte;
+    for (const x of offen) {
+      if (x.vorschlag?.eingabe === 'rz') {
+        const rz = Number(x.vorschlag.wert.replace(',', '.'));
+        if (ab && rz > 0) ab = ab.map((a) => (a.id === x.abschnittId ? { ...a, Rz: rz } : a));
+      } else angaben[x.id] = { art: 'bestaetigt' };
+    }
+    set({ spezifikation: { ...s, angaben }, ...(g && ab ? { gestaltung: { ...g, abschnitte: ab } } : {}) });
+  };
+  const filterFn = (x: SpezEigenschaft) => (!auswahl || x.abschnittId === auswahl) && (filter === 'alle' || (filter === 'funktion' ? x.status !== 'allgemein' : filter === 'vorschlag' ? x.angabe?.herkunft === 'vorschlag' : x.status === 'allgemein'));
   const gewaehlt = auswahl ? g?.abschnitte.find((a) => a.id === auswahl) : undefined;
   const chip = (f: Filter, label: ReactNode) => (
     <button className={filter === f ? 'chip active' : 'chip'} onClick={() => setFilter(f)}>
@@ -427,11 +535,12 @@ export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<
             />
           </div>
 
-          <Kopf titel="Toleranzlandkarte" info={`${z.funktion} einzeln · ${z.norm} Norm · ${z.allgemein} allgemein`} />
+          <Kopf titel="Toleranzlandkarte" info={`${z.einzeln} einzeln · ${z.funktion} offen · ${z.allgemein} allgemein`} />
           <Toleranzlandkarte p={p} d={d} auswahl={auswahl} onWahl={setAuswahl} />
           <div className="chips spez-filter">
             {chip('alle', `Alle (${z.gesamt})`)}
-            {chip('funktion', `Einzelangabe oder Norm (${z.funktion + z.norm})`)}
+            {chip('funktion', `Einzelangabe oder Norm (${z.gesamt - z.allgemein})`)}
+            {offen.length > 0 && chip('vorschlag', `Vorschlag ungeprüft (${offen.length})`)}
             {chip('allgemein', `Der Allgemeintoleranz überlassen (${z.allgemein})`)}
             {gewaehlt && (
               <button className="chip active" onClick={() => setAuswahl(undefined)} title="Auswahl aufheben">
@@ -439,10 +548,20 @@ export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<
               </button>
             )}
           </div>
-          <EigenschaftenTabelle p={p} d={d} geo={s.geo} filter={filterFn} />
+          {offen.length > 0 && (
+            <div className="spez-leiste">
+              <span>
+                {offen.length} {offen.length === 1 ? 'Vorschlag ist' : 'Vorschläge sind'} noch nicht geprüft. Jeder Vorschlag nennt seine Quelle; Richtwerte sind nicht aus einer Norm.
+              </span>
+              <button onClick={alleUebernehmen}>
+                <Icon name="check" /> Alle übernehmen
+              </button>
+            </div>
+          )}
+          <EigenschaftenTabelle p={p} d={d} geo={s.geo} filter={filterFn} aktionen={aktionen} />
 
           <Kopf titel="Ergebnis" />
-          <Hinweise liste={spezifikationHinweise(p, d, s)} />
+          <Ergebnis kriterien={pruef.kriterien} hinweise={[...pruef.widersprueche.map((text) => ({ art: 'warn' as const, text })), ...spezifikationHinweise(p, d, s)]} />
         </Bereiche>
       </div>
     </section>

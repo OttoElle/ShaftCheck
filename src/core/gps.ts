@@ -7,6 +7,7 @@
  */
 import { kontur, ringnut, type Abschnitt, type Bohrungen } from './contour';
 import { grundtoleranz } from './iso286';
+import type { LagerBauart } from './lager';
 import { passfederFuer } from './passfeder';
 import { aussenkanten } from './profil';
 
@@ -71,8 +72,11 @@ export function winkelText(grad: number): string {
 
 // ---------- Eigenschaften der Welle ----------
 
-/** einzeln (Funktion verlangt eine eigene Angabe), eigene Norm (Gewinde, Profil), allgemein (Allgemeintoleranz genügt) */
-export type SpezStatus = 'funktion' | 'norm' | 'allgemein';
+/**
+ * funktion: Funktion verlangt eine Einzelangabe, die noch fehlt; einzeln: Einzelangabe vorhanden; norm: eigene Norm
+ * (Gewinde, Profil); allgemein: Allgemeintoleranz genügt
+ */
+export type SpezStatus = 'funktion' | 'einzeln' | 'norm' | 'allgemein';
 
 export type EigenschaftArt =
   | 'durchmesser'
@@ -86,7 +90,8 @@ export type EigenschaftArt =
   | 'form'
   | 'lauf'
   | 'richtung'
-  | 'symmetrie';
+  | 'symmetrie'
+  | 'oberflaeche';
 
 /** Form- und Lageeigenschaften, deren Allgemeintoleranz aus ISO 2768-2 käme */
 export type GeoEigenschaft = 'rundheit' | 'geradheit' | 'rundlauf' | 'planlauf' | 'symmetrie';
@@ -227,6 +232,7 @@ export function eigenschaften(abschnitte: Abschnitt[], e: SpezEingabe): Eigensch
       // Form und Lage des Mantels
       add({ id: `${id}:rundheit`, abschnittId: id, element: 'Mantel', name: 'Rundheit', art: 'form', geo: 'rundheit', geoLaenge: a.d, quelle: '', status: f ? 'funktion' : 'allgemein', grund: f?.form });
       add({ id: `${id}:geradheit`, abschnittId: id, element: 'Mantel', name: 'Geradheit der Mantellinie', art: 'form', geo: 'geradheit', geoLaenge: a.l, quelle: '', status: f ? 'funktion' : 'allgemein', grund: f?.form });
+      add({ id: `${id}:rz`, abschnittId: id, element: 'Mantel', name: 'Rauheit', art: 'oberflaeche', quelle: 'Sammelangabe der Rauheit (ISO 21920-1)', status: f ? 'funktion' : 'allgemein', grund: f ? `${f.durchmesser.split(':')[0]}: Rauheit wie im Festigkeitsnachweis und nach Funktion` : undefined });
       if (e.lagerA && e.lagerB)
         add({
           id: `${id}:rundlauf`,
@@ -500,3 +506,23 @@ function nach22081(liste: Eigenschaft[], k: ReturnType<typeof kontur>, e: SpezEi
   }
   return out;
 }
+
+// ---------- Wellensitz von Wälzlagern ----------
+
+/**
+ * Toleranzklasse des Wellensitzes bei Umfangslast des Innenrings und mittlerer Belastung (allgemeiner Maschinenbau,
+ * Zahnradgetriebe) nach den Richtlinien von DIN 5425 (Roloff/Matek TB 14-8). Kegelrollenlager: k6/m6 statt k5/m5
+ * (Fußnote 4). undefined über 200 mm.
+ */
+export function lagersitzKlasse(bauart: LagerBauart, d: number): string | undefined {
+  const kugel: [number, string][] = [[18, 'h5'], [100, 'k5'], [140, 'm5'], [200, 'm6']];
+  const rollen: [number, string][] = [[40, 'k5'], [100, 'm5'], [140, 'm6'], [200, 'n6']];
+  const pendel: [number, string][] = [[40, 'k5'], [65, 'm5'], [100, 'm6'], [140, 'n6'], [200, 'p6']];
+  const t = bauart === 'pendelrollen' ? pendel : bauart === 'zylinderrollen' || bauart === 'kegelrollen' ? rollen : kugel;
+  const k = t.find(([bis]) => d <= bis + EPS)?.[1];
+  if (k && bauart === 'kegelrollen') return k.replace('k5', 'k6').replace('m5', 'm6');
+  return k;
+}
+
+/** Tiefe t1 der Passfedernut: oberes Abmaß in mm nach Nutbreite (DIN 6885-1, Tabelle 1) */
+export const passfederT1Abmass = (b: number) => (b <= 6 ? 0.1 : b <= 50 ? 0.2 : 0.3);

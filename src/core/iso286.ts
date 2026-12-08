@@ -118,3 +118,18 @@ export function passungenImFenster(d: number, Ukerf: number, Ugzul: number): { t
   // H7/x6 zuerst (übliche Werkstattpaarung), sonst nach Reserve
   return out.sort((u, v) => (u.bohrungGrad === 7 ? 0 : 1) - (v.bohrungGrad === 7 ? 0 : 1) || v.reserve - u.reserve);
 }
+
+/**
+ * Toleranzfeld einer Bohrung (Innenmaß, z. B. Breite einer Passfedernut) für H, JS, N und P bei Grad 8 bis 11
+ * (ISO 286-1: N mit IT > 8 hat ES = 0; P mit IT > 7 hat ES = −ei der Welle p). Andere Fälle: undefined.
+ */
+export function bohrungsfeld(abmass: 'H' | 'JS' | 'N' | 'P', grad: number, d: number): Toleranzfeld | undefined {
+  const T = grundtoleranz(grad, d);
+  if (!Number.isFinite(T) || grad < 8) return undefined;
+  if (abmass === 'H') return { oben: T, unten: 0 };
+  if (abmass === 'JS') return { oben: T / 2, unten: -T / 2 };
+  if (abmass === 'N') return grad > 8 ? { oben: 0, unten: -T } : undefined;
+  const i = bereich(AB_BEREICHE, d);
+  const p = i >= 0 ? GRUNDABMASS.p[i] : NaN;
+  return Number.isFinite(p) ? { oben: -p, unten: -p - T } : undefined;
+}

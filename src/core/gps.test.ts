@@ -143,3 +143,27 @@ describe('ISO 22081', () => {
     expect(j.find((x) => x.id === 'Z:d')!.tol).toBeCloseTo(0.195, 9); // IT13 bei 45 mm = 390 µm
   });
 });
+
+describe('Bohrungsfelder für Nutbreiten', () => {
+  it('P9, N9, JS9 bei b = 8 mm (ISO 286-2)', async () => {
+    const { bohrungsfeld } = await import('./iso286');
+    expect(bohrungsfeld('P', 9, 8)).toEqual({ oben: -15, unten: -51 });
+    expect(bohrungsfeld('N', 9, 8)).toEqual({ oben: 0, unten: -36 });
+    expect(bohrungsfeld('JS', 9, 8)).toEqual({ oben: 18, unten: -18 });
+    expect(bohrungsfeld('P', 9, 14)).toEqual({ oben: -18, unten: -61 });
+  });
+});
+
+describe('Wellensitz nach TB 14-8', () => {
+  it('Klassen nach Bauart und Durchmesser', async () => {
+    const { lagersitzKlasse, passfederT1Abmass } = await import('./gps');
+    expect(lagersitzKlasse('rillenkugel', 15)).toBe('h5');
+    expect(lagersitzKlasse('rillenkugel', 35)).toBe('k5');
+    expect(lagersitzKlasse('rillenkugel', 120)).toBe('m5');
+    expect(lagersitzKlasse('zylinderrollen', 60)).toBe('m5');
+    expect(lagersitzKlasse('kegelrollen', 35)).toBe('k6');
+    expect(lagersitzKlasse('pendelrollen', 80)).toBe('m6');
+    expect(lagersitzKlasse('pendelrollen', 250)).toBeUndefined();
+    expect(passfederT1Abmass(8)).toBe(0.2);
+  });
+});

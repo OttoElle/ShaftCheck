@@ -778,3 +778,10 @@ h3.klappbar:hover { color: var(--accent); }
 .spez-status.funktion { background: #fbe3cf; color: #b4400a; }
 .spez-status.norm { background: var(--accent-soft); color: var(--accent); }
 .spez-status.allgemein { background: var(--surface-2); color: var(--muted); }
+.spez-status.einzeln { background: var(--ok-soft); color: var(--ok); }
+.spez-tabelle tr.spez-vorschlag .spez-status { background: #fff4d6; color: #8a6100; }
+.spez-tabelle td.spez-aktionen { white-space: nowrap; text-align: right; }
+.spez-tabelle td.spez-aktionen .icon-btn { padding: 0.15rem 0.3rem; margin-left: 0.15rem; }
+.spez-eingabe { display: inline-flex; gap: 0.3rem; align-items: center; justify-content: flex-end; }
+.spez-eingabe input { width: 7rem; font-family: var(--mono); }
+.spez-leiste { display: flex; gap: 0.8rem; align-items: center; justify-content: space-between; padding: 0.45rem 0.7rem; margin-bottom: 0.6rem; background: #fff4d6; border: 1px solid #ecd28a; border-radius: 3px; font-size: 0.85rem; }
