@@ -73,3 +73,27 @@ describe('liesAngabe', () => {
     expect(liesAngabe('xy', { eingabe: 'wellenfeld' }, 40).fehler).toBeTruthy();
   });
 });
+
+describe('Schritte je Abschnitt', () => {
+  it('Eigenschaften landen im passenden Schritt', async () => {
+    const { spezSchritt } = await import('./spezifikationModel');
+    expect(spezSchritt({ id: 'a:d' })).toBe(0);
+    expect(spezSchritt({ id: 'a:l' })).toBe(0);
+    expect(spezSchritt({ id: 'a:rundheit' })).toBe(1);
+    expect(spezSchritt({ id: 'a:schulter-links' })).toBe(2);
+    expect(spezSchritt({ id: 'a:rz' })).toBe(3);
+    expect(spezSchritt({ id: 'a:radius' })).toBe(4);
+    expect(spezSchritt({ id: 'a:e1:b' })).toBe(4);
+  });
+  it('Art umschalten: Zylinderform → Rundheit, Ⓔ abwählen', () => {
+    const { a } = finde(welle(), ':d', 'lagersitz');
+    const p = welle({ [`${a.id}:rundheit`]: { art: 'eigen', wert: '0,006', symbol: '○' }, [`${a.id}:d`]: { art: 'eigen', wert: 'k5', huelle: false } });
+    const d = spezifikationsDaten(p);
+    expect(d.eigenschaften.find((x) => x.id === `${a.id}:rundheit`)?.angabe?.text).toBe('○ 0,006');
+    expect(d.eigenschaften.find((x) => x.id === `${a.id}:d`)?.angabe?.text).not.toContain('Ⓔ');
+  });
+  it('Standard: ISO 22081 mit DIN 2769 (B + Kennzahl, Größenmaß b)', async () => {
+    const { allgemeinText } = await import('./spezifikationModel');
+    expect(allgemeinText(basis.spezifikation!, basis)).toBe('ISO 22081, DIN 2769 – B5 – b (⌓1 A–B C)');
+  });
+});

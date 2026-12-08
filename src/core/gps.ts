@@ -9,6 +9,7 @@ import { kontur, ringnut, type Abschnitt, type Bohrungen } from './contour';
 import { grundtoleranz } from './iso286';
 import type { LagerBauart } from './lager';
 import { passfederFuer } from './passfeder';
+import { din2769Groesse, type Din2769Klasse } from './din2769';
 import { aussenkanten } from './profil';
 
 /** Toleranzklassen für Längen- und Winkelmaße (ISO 2768-1): fein, mittel, grob, sehr grob */
@@ -129,8 +130,8 @@ export interface Eigenschaft {
   unbegrenzt?: boolean;
 }
 
-/** Allgemeine Größenmaßspezifikation nach ISO 22081: Tabelle von ISO 2768-1, fester Wert ±t oder Grad js n (ISO 286) */
-export type Groessenmass = { art: 'tabelle' } | { art: 'fest'; t: number } | { art: 'js'; grad: number };
+/** Allgemeine Größenmaßspezifikation nach ISO 22081: Tabelle von ISO 2768-1 oder DIN 2769, fester Wert ±t oder Grad js n (ISO 286) */
+export type Groessenmass = { art: 'tabelle' } | { art: 'din2769'; klasse: Din2769Klasse } | { art: 'fest'; t: number } | { art: 'js'; grad: number };
 
 export interface SpezEingabe {
   /** System der Allgemeintoleranzen: ISO 2768 (Teil 1 und 2) oder ISO 22081 (Flächenprofil + allgemeines Größenmaß) */
@@ -438,6 +439,7 @@ export function laengenKette(k: ReturnType<typeof kontur>, x1: number, x2: numbe
 /** Toleranz ± in mm der allgemeinen Größenmaßspezifikation für ein Nennmaß */
 export function allgemeinGroesse(nenn: number, g: Groessenmass, kl: LaengenKlasse): number | undefined {
   if (g.art === 'fest') return g.t;
+  if (g.art === 'din2769') return din2769Groesse(g.klasse, nenn);
   if (g.art === 'js') {
     const it = grundtoleranz(g.grad, nenn);
     return Number.isFinite(it) ? it / 2000 : undefined;
@@ -446,7 +448,7 @@ export function allgemeinGroesse(nenn: number, g: Groessenmass, kl: LaengenKlass
 }
 
 export function groesseText(g: Groessenmass, kl: LaengenKlasse): string {
-  return g.art === 'fest' ? `±${ZAHL(g.t)}` : g.art === 'js' ? `js${g.grad}` : `nach ISO 2768-${kl}`;
+  return g.art === 'fest' ? `±${ZAHL(g.t)}` : g.art === 'js' ? `js${g.grad}` : g.art === 'din2769' ? `DIN 2769-${g.klasse}` : `nach ISO 2768-${kl}`;
 }
 
 /**

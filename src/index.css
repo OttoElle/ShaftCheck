@@ -791,4 +791,31 @@ h3.klappbar:hover { color: var(--accent); }
 .real-werte { display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.6rem; margin: 0.3rem 0 0; font-size: 0.78rem; }
 .real-werte dt { color: var(--muted); }
 .real-werte dd { margin: 0; font-family: var(--mono); }
+.info-pop { position: relative; display: inline-flex; }
+.info-pop .hint.pop { min-width: 320px; }
+.spez-karten { display: grid; gap: 0.5rem; margin-bottom: 0.8rem; }
+.spez-karten .card.fold { margin: 0; }
+.fold-meta.spez-kurz { font-family: var(--mono); font-size: 0.78rem; color: var(--accent); }
+.spez-skizze { display: block; width: 100%; max-width: 720px; margin: 0 auto 0.6rem; }
+.chart text.spez-rahmen { font-family: var(--mono); font-size: 11.5px; font-weight: 600; }
+.chart text.spez-mass { font-family: var(--mono); font-size: 11.5px; font-weight: 600; }
+.spez-zeilen { display: grid; border-top: 1px solid var(--border); margin-bottom: 0.6rem; }
+.spez-zeile { display: grid; grid-template-columns: 2rem minmax(10rem, 1fr) minmax(16rem, auto) 5.5rem; gap: 0.6rem; align-items: center; padding: 0.4rem 0.3rem; border-bottom: 1px solid var(--border); }
+.spez-zeile.funktion { background: #fdf3ea; }
+.spez-symbol { font-size: 1.2rem; text-align: center; font-family: var(--mono); line-height: 1; }
+.spez-name { display: flex; align-items: center; gap: 0.3rem; font-size: 0.88rem; }
+.spez-name .muted { font-family: var(--mono); font-size: 0.8rem; }
+.spez-wert { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; justify-content: flex-end; font-family: var(--mono); font-size: 0.85rem; }
+.spez-wert .field.spez-feld { display: inline-flex; align-items: center; gap: 0.25rem; margin: 0; }
+.spez-wert .spez-feld input { width: 5.5rem; font-family: var(--mono); padding: 0.2rem 0.4rem; }
+.spez-wert .std-tag { margin-left: 0; }
+.spez-sym { font-family: var(--mono); }
+.spez-abmass { font-size: 0.75rem; color: var(--muted); }
+.spez-art { display: inline-flex; }
+.spez-art button { padding: 0.1rem 0.45rem; font-family: var(--mono); font-size: 0.95rem; border-radius: 0; margin-left: -1px; color: var(--muted); }
+.spez-art button:first-child { border-radius: 3px 0 0 3px; }
+.spez-art button:last-child { border-radius: 0 3px 3px 0; }
+.spez-art button.aktiv { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); position: relative; }
+.spez-aktion { display: flex; gap: 0.4rem; justify-content: flex-end; font-size: 0.8rem; }
+@media (max-width: 760px) { .spez-zeile { grid-template-columns: 2rem 1fr; } .spez-wert, .spez-aktion { grid-column: 2; justify-content: flex-start; } }
 .spez-leiste { display: flex; gap: 0.8rem; align-items: center; justify-content: space-between; padding: 0.45rem 0.7rem; margin-bottom: 0.6rem; background: #fff4d6; border: 1px solid #ecd28a; border-radius: 3px; font-size: 0.85rem; }

@@ -118,7 +118,7 @@ function modulMeta(p: Welle, m: Modul): ReactNode {
     const z = spezifikationZahlen(d);
     return (
       <>
-        {allgemeinText(p.spezifikation)} · {z.einzeln} einzeln{z.vorschlaege ? ` (${z.vorschlaege} ungeprüft)` : ''}{z.funktion ? ` · ${z.funktion} offen` : ''} · {z.allgemein} allgemein
+        {allgemeinText(p.spezifikation, p)} · {z.einzeln} einzeln{z.vorschlaege ? ` (${z.vorschlaege} ungeprüft)` : ''}{z.funktion ? ` · ${z.funktion} offen` : ''} · {z.allgemein} allgemein
       </>
     );
   }
@@ -227,7 +227,7 @@ function modulDetails(p: Welle, m: Modul): [ReactNode, ReactNode][] {
     const d = spezifikationsDaten(p);
     const z = spezifikationZahlen(d);
     return [
-      ['Allgemeintoleranz', s.system === '22081' ? allgemeinText(s) : `${allgemeinText(s)}, Längsmaße ${s.bemassung === 'kette' ? 'als Kette' : 'ab linkem Ende'}`],
+      ['Allgemeintoleranz', s.system === '22081' ? allgemeinText(s, p) : `${allgemeinText(s, p)}, Längsmaße ${s.bemassung === 'kette' ? 'als Kette' : 'ab linkem Ende'}`],
       ['Bezüge', d.lagerA && d.lagerB ? `A–B aus den Lagersitzen ${d.lagerA.name} und ${d.lagerB.name}${d.bezugC ? ', C an der Festlagerschulter' : ''}` : (d.fehler ?? '–')],
       ['Eigenschaften', `${z.gesamt}: ${z.einzeln} einzeln angegeben (${z.vorschlaege} davon ungeprüfte Vorschläge), ${z.funktion} offen, ${z.norm} nach eigener Norm, ${z.allgemein} allgemein`],
     ];

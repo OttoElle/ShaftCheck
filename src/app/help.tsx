@@ -49,10 +49,21 @@ export function Explain({ title, children }: { title?: ReactNode; children: Reac
   );
 }
 
-/** Aufklappbarer Bereich (z. B. Diagramme), anfangs offen */
-export function Collapsible({ summary, children }: { summary: ReactNode; children: ReactNode }) {
+/** ⓘ mit Einblendung, für Erklärungen außerhalb eines Eingabefelds (z. B. in Listenzeilen) */
+export function InfoPop({ children }: { children: ReactNode }) {
+  const { open, rechts, toggle, ref } = useInfo<HTMLSpanElement>();
   return (
-    <details className="collapsible" open>
+    <span className="info-pop" ref={ref}>
+      <InfoButton open={open} onClick={toggle} />
+      {open && <div className={rechts ? 'hint pop rechts' : 'hint pop'}>{children}</div>}
+    </span>
+  );
+}
+
+/** Aufklappbarer Bereich (z. B. Diagramme), anfangs offen; zu = anfangs zugeklappt */
+export function Collapsible({ summary, children, zu }: { summary: ReactNode; children: ReactNode; zu?: boolean }) {
+  return (
+    <details className="collapsible" open={!zu}>
       <summary>{summary}</summary>
       <div className="collapsible-body">{children}</div>
     </details>

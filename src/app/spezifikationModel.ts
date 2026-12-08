@@ -3,7 +3,7 @@
  * Abweichung, die ohne Einzelangabe zulässig ist (Toleranzlandkarte). Die Geometrie kommt aus der Gestaltung, die
  * Lagerstellen aus Lagersitzen und Entwurf.
  */
-import { eigenschaften, groesseText, kontur, type Eigenschaft, type GeoKlasse, type Groessenmass, type LaengenKlasse, type MantelSpez, type Abschnitt } from '../core';
+import { din2769Kennzahl, din2769Profil, eigenschaften, groesseText, kontur, wellenSD, type Din2769Buchstabe, type Eigenschaft, type GeoKlasse, type Groessenmass, type LaengenKlasse, type MantelSpez, type Abschnitt } from '../core';
 import { pruefung, type Kriterium } from './kriterien';
 import { lagersitz } from './lagerModel';
 import { liesAngabe, vorschlaege, type Angabe, type Vorschlag } from './spezifikationVorschlaege';
@@ -15,7 +15,11 @@ export interface SpezifikationEinstellungen {
   standard?: Standardwerte;
   /** System der Allgemeintoleranzen: ISO 2768 (Teil 1 und 2) oder ISO 22081 */
   system: '2768' | '22081';
-  /** ISO 22081: Flächenprofiltoleranz in mm zum Bezugssystem A–B, C */
+  /** ISO 22081: Flächenprofil nach DIN 2769 (Grad Buchstabe + Kennzahl aus der Wellengröße) oder als eigener Wert */
+  profilArt: 'din2769' | 'wert';
+  /** DIN 2769, Tabelle 1: Kennbuchstabe des Toleranzgrads */
+  profilGrad: Din2769Buchstabe;
+  /** ISO 22081: eigener Flächenprofilwert in mm zum Bezugssystem A–B, C */
   profil: number;
   /** ISO 22081: allgemeine Größenmaßspezifikation */
   groesse: Groessenmass;
@@ -29,7 +33,36 @@ export interface SpezifikationEinstellungen {
   angaben?: Record<string, AngabeWahl>;
 }
 
-export type AngabeWahl = { art: 'bestaetigt' } | { art: 'eigen'; wert: string } | { art: 'allgemein' };
+export type AngabeWahl = { art: 'bestaetigt' } | { art: 'eigen'; wert: string; symbol?: string; huelle?: boolean } | { art: 'allgemein' };
+
+/** Schritte je Abschnitt */
+export const SPEZ_SCHRITTE = ['Maß', 'Form', 'Lage', 'Oberfläche', 'Elemente'] as const;
+
+/** Schritt, in dem eine Eigenschaft eines Abschnitts angegeben wird */
+export function spezSchritt(x: Pick<Eigenschaft, 'id'>): number {
+  const t = x.id.split(':');
+  if (t.length > 2) return 4;
+  const e = t[1];
+  if (e === 'd' || e === 'l' || e === 'x') return 0;
+  if (e === 'rundheit' || e === 'geradheit') return 1;
+  if (e === 'rundlauf' || e.startsWith('schulter-')) return 2;
+  if (e === 'rz') return 3;
+  return 4;
+}
+
+/** Eigenschaft wartet auf den Nutzer: ungeprüfter Vorschlag oder Funktionsfläche ohne Angabe */
+export const istOffen = (x: SpezEigenschaft) => x.angabe?.herkunft === 'vorschlag' || x.status === 'funktion';
+
+/** Standardvorgabe für eine Einzelangabe ohne Vorschlag (Nutzer will eine allgemein tolerierte Eigenschaft einzeln angeben) */
+export function eingabeOhneVorschlag(x: Eigenschaft): Vorschlag {
+  const e = x.id.split(':').pop() ?? '';
+  if (x.art === 'durchmesser') return { wert: '', eingabe: 'wellenfeld', quelle: 'eigene Angabe' };
+  if (e === 'rundheit') return { wert: '', eingabe: 'zahl', symbol: '⌭', quelle: 'eigene Angabe' };
+  if (e === 'geradheit') return { wert: '', eingabe: 'zahl', symbol: '⏤', quelle: 'eigene Angabe' };
+  if (e === 'rundlauf' || e.startsWith('schulter-') || e === 'sym') return { wert: '', eingabe: 'zahl', symbol: e === 'sym' ? '⌯' : '↗', bezug: 'A–B', quelle: 'eigene Angabe' };
+  if (e === 'b') return { wert: '', eingabe: 'nutfeld', quelle: 'eigene Angabe' };
+  return { wert: '', eingabe: 'zahl', symbol: '±', quelle: 'eigene Angabe' };
+}
 
 /** Eigenschaft mit Einzelangabe (Vorschlag oder eigener Wert) */
 export interface SpezEigenschaft extends Eigenschaft {
@@ -39,10 +72,14 @@ export interface SpezEigenschaft extends Eigenschaft {
   bewusstAllgemein?: boolean;
 }
 
-const STANDARD_PFADE = ['system', 'profil', 'groesse', 'laenge', 'geo', 'bemassung'];
+const STANDARD_PFADE = ['system', 'profilGrad', 'profil', 'groesse', 'laenge', 'geo', 'bemassung'];
+
+/** Standardwerte, die bei der gewählten Allgemeintoleranz sichtbar sind */
+export const sichtbarerStandard = (s: SpezifikationEinstellungen) => (k: string) =>
+  s.system === '22081' ? k === 'system' || (k === 'profilGrad' && s.profilArt === 'din2769') || (k === 'profil' && s.profilArt === 'wert') || k === 'groesse' || (k === 'laenge' && s.groesse.art === 'tabelle') : ['system', 'laenge', 'geo', 'bemassung'].includes(k);
 
 export function neueSpezifikation(): SpezifikationEinstellungen {
-  return { system: '22081', profil: 0.5, groesse: { art: 'tabelle' }, laenge: 'm', geo: 'K', bemassung: 'kette' };
+  return { system: '22081', profilArt: 'din2769', profilGrad: 'B', profil: 0.5, groesse: { art: 'din2769', klasse: 'b' }, laenge: 'm', geo: 'K', bemassung: 'kette' };
 }
 
 export function spezifikationAnlegen(): Partial<Welle> {
@@ -50,11 +87,24 @@ export function spezifikationAnlegen(): Partial<Welle> {
   return { spezifikation: { ...s, standard: eintraege(s, STANDARD_PFADE) } };
 }
 
+/** Flächenprofil der allgemeinen Spezifikation: Wert in mm und Kurzzeichen (z. B. „B4“ nach DIN 2769) */
+export function profilAllgemein(s: SpezifikationEinstellungen, p?: Pick<Welle, 'gestaltung'>): { t: number; grad?: string; sd?: number } {
+  if (s.profilArt !== 'din2769') return { t: s.profil };
+  const k = kontur(p?.gestaltung?.abschnitte ?? []);
+  const L = k.length ? k[k.length - 1].x1 : 0;
+  const D = Math.max(0, ...k.map((x) => Math.max(x.dl, x.dr)));
+  const sd = wellenSD(L, D);
+  const n = din2769Kennzahl(sd) ?? 8;
+  return { t: din2769Profil(s.profilGrad, n) ?? s.profil, grad: `${s.profilGrad}${n}`, sd };
+}
+
 /** Kurzschreibweise der Allgemeintoleranz wie im Schriftfeld, z. B. „ISO 2768-mK“ */
-export const allgemeinText = (s: Pick<SpezifikationEinstellungen, 'system' | 'profil' | 'groesse' | 'laenge' | 'geo'>) =>
-  s.system === '22081'
-    ? `ISO 22081 ⌓${s.profil.toLocaleString('de-DE')} A–B C, Größenmaße ${groesseText(s.groesse, s.laenge)}`
-    : `ISO 2768-${s.laenge}${s.geo === 'keine' ? '' : s.geo}`;
+export function allgemeinText(s: SpezifikationEinstellungen, p?: Pick<Welle, 'gestaltung'>): string {
+  if (s.system !== '22081') return `ISO 2768-${s.laenge}${s.geo === 'keine' ? '' : s.geo}`;
+  const pr = profilAllgemein(s, p);
+  if (pr.grad && s.groesse.art === 'din2769') return `ISO 22081, DIN 2769 – ${pr.grad} – ${s.groesse.klasse} (⌓${pr.t.toLocaleString('de-DE')} A–B C)`;
+  return `ISO 22081 ⌓${pr.t.toLocaleString('de-DE')}${pr.grad ? ` (DIN 2769 ${pr.grad})` : ''} A–B C, Größenmaße ${groesseText(s.groesse, s.laenge)}`;
+}
 
 /** Festlager der Welle: aus der Lagerung, sonst aus dem Entwurf */
 export function festlagerStelle(p: Welle): 'A' | 'B' {
@@ -102,7 +152,7 @@ export function spezifikationsDaten(p: Welle): SpezifikationsDaten {
   }
   const liste = eigenschaften(g.abschnitte, {
     system: s.system,
-    profil: s.profil,
+    profil: profilAllgemein(s, p).t,
     groesse: s.groesse,
     bezugC,
     laenge: s.laenge,
@@ -114,6 +164,15 @@ export function spezifikationsDaten(p: Welle): SpezifikationsDaten {
   });
   const fehler = !lagerA || !lagerB ? 'Für den gemeinsamen Bezug A–B braucht die Gestaltung zwei Lagersitze; ohne sie fehlen die Lauftoleranzen.' : undefined;
   const vs = vorschlaege(p, liste, { A: lagerA?.id, B: lagerB?.id });
+  // Rundheit statt Zylinderform gewählt: die Geradheit ist dann nicht mehr enthalten und braucht eine eigene Angabe
+  for (const x of liste) {
+    const r = /^(.*):geradheit$/.exec(x.id);
+    const w = r && s.angaben?.[`${r[1]}:rundheit`];
+    if (r && w?.art === 'eigen' && w.symbol === '○' && vs.get(x.id)?.eingabe === 'text') {
+      const rv = vs.get(`${r[1]}:rundheit`);
+      vs.set(x.id, { wert: rv?.wert ?? '', eingabe: 'zahl', symbol: '⏤', quelle: 'Rundheit gewählt: Geradheit der Mantellinie eigens begrenzen', richtwert: rv?.richtwert });
+    }
+  }
   const mit = liste.map((x) => mitAngabe(x, vs.get(x.id), s.angaben?.[x.id]));
   const d: SpezifikationsDaten = { eigenschaften: mit, lagerA, lagerB, bezugC, festlager, fehler };
   cache.set(g, { s, e: p.entwurf, l: p.lagerung, v: p.verbindungen, n: p.drehzahl, d });
@@ -133,7 +192,8 @@ function mitAngabe(x: Eigenschaft, v: Vorschlag | undefined, w: AngabeWahl | und
     return { ...x, vorschlag: v, status: x.status === 'funktion' ? 'einzeln' : x.status, angabe: { ...ang, herkunft: bestaetigt ? 'bestaetigt' : 'vorschlag', quelle: v.quelle } };
   }
   if (w?.art === 'eigen') {
-    const ang = liesAngabe(w.wert, v ?? { eingabe: x.art === 'durchmesser' ? 'wellenfeld' : 'zahl' }, nenn);
+    const basis = v ?? eingabeOhneVorschlag(x);
+    const ang = liesAngabe(w.wert, { ...basis, symbol: w.symbol ?? basis.symbol, huelle: w.huelle ?? basis.huelle }, nenn);
     return { ...x, vorschlag: v, status: 'einzeln', angabe: { ...ang, herkunft: 'eigen', quelle: 'eigene Angabe' } };
   }
   if (!v) return x;

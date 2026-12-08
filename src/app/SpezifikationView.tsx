@@ -1,18 +1,19 @@
 /**
- * Modul Spezifikation (Etappe 1): Allgemeintoleranz, Bemaßung und Bezüge wählen; die Toleranzlandkarte zeigt für jede
- * Eigenschaft der Welle, ob sie eine Einzelangabe braucht oder welche Abweichung die Allgemeintoleranz zulässt.
+ * Modul Spezifikation: Allgemeintoleranz und Bezüge wählen, Übersicht als Toleranzlandkarte, dann jeden Abschnitt in Schritten
+ * (Maß, Form, Lage, Oberfläche, Elemente) durchgehen; Vorschläge bestätigen oder ändern.
  */
-import { useState, type ReactNode } from 'react';
-import { GEO_TABELLEN, kontur, LAENGEN_KLASSE_NAME, winkelText, type Abschnitt, type Eigenschaft, type GeoKlasse, type Groessenmass, type LaengenKlasse, type SpezStatus } from '../core';
+import { useState } from 'react';
+import { GEO_TABELLEN, kontur, LAENGEN_KLASSE_NAME, type Abschnitt, type Din2769Klasse, type Eigenschaft, type GeoKlasse, type Groessenmass, type LaengenKlasse, type SpezStatus } from '../core';
 import { Bereiche, Kopf } from './bereiche';
 import { Ergebnis } from './ergebnis';
 import { Icon } from './Icons';
-import { RealgestaltAnsicht } from './RealgestaltView';
+import { nennText, zulaessigText } from './spezText';
+import { AbschnittKarte, GesamtKarte, type SpezAktionen } from './SpezifikationSchritte';
 import { fmt } from './format';
-import { Explain, Hilfe } from './help';
+import { Collapsible, Explain, Hilfe } from './help';
 import type { Welle } from './model';
 import { href } from './navigation';
-import { allgemeinText, offeneVorschlaege, spezifikationPruefung, spezifikationsDaten, spezifikationZahlen, type AngabeWahl, type SpezEigenschaft, type SpezifikationEinstellungen, type SpezifikationsDaten } from './spezifikationModel';
+import { allgemeinText, istOffen, profilAllgemein, sichtbarerStandard, spezifikationPruefung, spezifikationsDaten, type AngabeWahl, type SpezEigenschaft, type SpezifikationEinstellungen, type SpezifikationsDaten } from './spezifikationModel';
 import { markierer } from './standard';
 import { NumberField, SelectField, StandardLeiste, Uebernommen, type Hinweis } from './ui';
 import { Mittellinie, WellenKontur } from './wellenZeichnung';
@@ -21,26 +22,6 @@ export const STATUS_NAME: Record<SpezStatus, string> = { funktion: 'Angabe fehlt
 const STATUS_FUELLUNG: Record<SpezStatus, string> = { funktion: '#fbe3cf', einzeln: 'var(--ok-soft)', norm: 'var(--na-soft)', allgemein: 'var(--surface-2)' };
 const STATUS_TEXT: Record<SpezStatus, string> = { funktion: '#b4400a', einzeln: 'var(--ok)', norm: 'var(--na)', allgemein: 'var(--muted)' };
 const RANG: Record<SpezStatus, number> = { allgemein: 0, einzeln: 1, norm: 2, funktion: 3 };
-
-/** Zulässige Abweichung als Text */
-export function zulaessigText(x: Eigenschaft, geo: GeoKlasse): string {
-  if (x.tol !== undefined) {
-    if (x.zone) return `Zone ${fmt(x.tol, 3)} mm (±${fmt(x.tol / 2, 3)})`;
-    if (x.einheit === '°') return `${winkelText(x.tol)}${x.tolLaenge !== undefined ? ` (≙ ${fmt(x.tolLaenge, 3)} mm)` : ''}`;
-    return x.geo ? `${fmt(x.tol, 3)} mm` : `±${fmt(x.tol, 3)} mm`;
-  }
-  if (x.unbegrenzt) return 'nicht begrenzt';
-  if (x.geo) return GEO_TABELLEN ? 'nicht begrenzt' : `nach ISO 2768-${geo}`;
-  if (x.status !== 'allgemein') return 'nach Norm, siehe Quelle';
-  if (x.nenn !== undefined && x.nenn < 0.5) return 'unter 0,5 mm: einzeln angeben';
-  return '–';
-}
-
-function nennText(x: Eigenschaft): string {
-  if (x.nenn === undefined) return '';
-  if (x.einheit === '°') return `${fmt(x.nenn, 1)}°`;
-  return x.art === 'durchmesser' ? `Ø${fmt(x.nenn, 2)}` : fmt(x.nenn, 2);
-}
 
 /** Status eines Abschnitts: der höchste seiner Eigenschaften */
 function abschnittStatus(liste: Eigenschaft[], id: string): SpezStatus {
@@ -180,7 +161,7 @@ export function Toleranzlandkarte(props: { p: Welle; d: SpezifikationsDaten; aus
         <span className="spez-legende" style={{ background: STATUS_FUELLUNG.funktion }} /> Funktionsfläche ohne Einzelangabe{' '}
         <span className="spez-legende" style={{ background: STATUS_FUELLUNG.einzeln }} /> einzeln spezifiziert (kräftige Linie: Anlageschulter){' '}
         <span className="spez-legende" style={{ background: STATUS_FUELLUNG.norm }} /> eigene Norm (Gewinde, Profil){' '}
-        <span className="spez-legende" style={{ background: STATUS_FUELLUNG.allgemein }} /> Allgemeintoleranz genügt. Maße mit der Abweichung nach Allgemeintoleranz; A, B, C sind die Bezüge. Klick auf einen Abschnitt filtert die Tabelle.
+        <span className="spez-legende" style={{ background: STATUS_FUELLUNG.allgemein }} /> Allgemeintoleranz genügt. Maße mit der Abweichung nach Allgemeintoleranz; A, B, C sind die Bezüge. Klick auf einen Abschnitt öffnet ihn unten.
       </figcaption>
     </figure>
   );
@@ -357,55 +338,55 @@ export function spezifikationHinweise(p: Welle, d: SpezifikationsDaten, s: Spezi
   return h;
 }
 
-type Filter = 'alle' | 'funktion' | 'vorschlag' | 'allgemein';
+/** Auswahl des Flächenprofils: Grad nach DIN 2769 oder eigener Wert */
+type ProfilWahl = 'A' | 'B' | 'C' | 'D' | 'wert';
+/** Auswahl des allgemeinen Größenmaßes */
+type GroesseWahl = 'din-a' | 'din-b' | 'din-c' | 'din-d' | 'tabelle' | 'js' | 'fest';
+
+const groesseWahl = (g: Groessenmass): GroesseWahl => (g.art === 'din2769' ? (`din-${g.klasse}` as GroesseWahl) : g.art);
+const groesseAus = (w: GroesseWahl, alt: Groessenmass): Groessenmass =>
+  w.startsWith('din-') ? { art: 'din2769', klasse: w.slice(4) as Din2769Klasse } : w === 'fest' ? { art: 'fest', t: alt.art === 'fest' ? alt.t : 0.2 } : w === 'js' ? { art: 'js', grad: alt.art === 'js' ? alt.grad : 13 } : { art: 'tabelle' };
 
 export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
   const s = p.spezifikation!;
   const setS = (patch: Partial<SpezifikationEinstellungen>) => set({ spezifikation: { ...s, ...patch } });
   const std = markierer(s, s.standard, (patch) => setS(patch as Partial<SpezifikationEinstellungen>));
   const d = spezifikationsDaten(p);
-  const z = spezifikationZahlen(d);
-  const [auswahl, setAuswahl] = useState<string>();
-  const [filter, setFilter] = useState<Filter>('alle');
+  const [offen, setOffen] = useState<string>();
   const g = p.gestaltung;
-  const konturText = g?.abschnitte.length ? `${g.abschnitte.length} Abschnitte, L = ${fmt(kontur(g.abschnitte).reduce((m, x) => Math.max(m, x.x1), 0), 1)} mm` : undefined;
-  const offen = offeneVorschlaege(d);
+  const k = g ? kontur(g.abschnitte) : [];
+  const konturText = g?.abschnitte.length ? `${g.abschnitte.length} Abschnitte, L = ${fmt(k.reduce((m, x) => Math.max(m, x.x1), 0), 1)} mm` : undefined;
   const pruef = spezifikationPruefung(p, d);
+  const pr = profilAllgemein(s, p);
+  const angaben = s.angaben ?? {};
   const waehle = (id: string, w: AngabeWahl | undefined) => {
-    const angaben = { ...(s.angaben ?? {}) };
-    if (w) angaben[id] = w;
-    else delete angaben[id];
-    setS({ angaben });
+    const neu = { ...angaben };
+    if (w) neu[id] = w;
+    else delete neu[id];
+    setS({ angaben: neu });
   };
-  const setzeRz = (x: SpezEigenschaft, wert: string) => {
-    const rz = Number(wert.replace(',', '.').replace(/^Rz\s*/i, ''));
-    if (!g || !x.abschnittId || !(rz > 0)) return;
-    set({ gestaltung: { ...g, abschnitte: g.abschnitte.map((a) => (a.id === x.abschnittId ? { ...a, Rz: rz } : a)) } });
+  const akt: SpezAktionen = {
+    wahl: waehle,
+    bestaetigeAlle: (liste) => {
+      const neu = { ...angaben };
+      let ab = g?.abschnitte;
+      for (const x of liste) {
+        if (x.vorschlag?.eingabe === 'rz') {
+          const rz = Number(x.vorschlag.wert.replace(',', '.'));
+          if (ab && rz > 0) ab = ab.map((a) => (a.id === x.abschnittId ? { ...a, Rz: rz } : a));
+        } else neu[x.id] = { art: 'bestaetigt' };
+      }
+      set({ spezifikation: { ...s, angaben: neu }, ...(g && ab ? { gestaltung: { ...g, abschnitte: ab } } : {}) });
+    },
+    rz: (aid, rz) => g && set({ gestaltung: { ...g, abschnitte: g.abschnitte.map((a) => (a.id === aid ? { ...a, Rz: rz } : a)) } }),
   };
-  const aktionen: AngabeAktionen = {
-    bestaetigen: (x) => (x.vorschlag?.eingabe === 'rz' ? setzeRz(x, x.vorschlag.wert) : waehle(x.id, { art: 'bestaetigt' })),
-    eigen: (x, wert) => (x.vorschlag?.eingabe === 'rz' ? setzeRz(x, wert) : waehle(x.id, { art: 'eigen', wert })),
-    zuruecknehmen: (x) => waehle(x.id, undefined),
-    allgemein: (x) => waehle(x.id, { art: 'allgemein' }),
+  const karten = k.filter((st) => d.eigenschaften.some((x) => x.abschnittId === st.abschnitt.id));
+  const gesamt = d.eigenschaften.filter((x) => !x.abschnittId);
+  const oeffne = (id?: string) => {
+    setOffen(id);
+    if (id) requestAnimationFrame(() => document.getElementById(`spez-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
-  const alleUebernehmen = () => {
-    const angaben = { ...(s.angaben ?? {}) };
-    let ab = g?.abschnitte;
-    for (const x of offen) {
-      if (x.vorschlag?.eingabe === 'rz') {
-        const rz = Number(x.vorschlag.wert.replace(',', '.'));
-        if (ab && rz > 0) ab = ab.map((a) => (a.id === x.abschnittId ? { ...a, Rz: rz } : a));
-      } else angaben[x.id] = { art: 'bestaetigt' };
-    }
-    set({ spezifikation: { ...s, angaben }, ...(g && ab ? { gestaltung: { ...g, abschnitte: ab } } : {}) });
-  };
-  const filterFn = (x: SpezEigenschaft) => (!auswahl || x.abschnittId === auswahl) && (filter === 'alle' || (filter === 'funktion' ? x.status !== 'allgemein' : filter === 'vorschlag' ? x.angabe?.herkunft === 'vorschlag' : x.status === 'allgemein'));
-  const gewaehlt = auswahl ? g?.abschnitte.find((a) => a.id === auswahl) : undefined;
-  const chip = (f: Filter, label: ReactNode) => (
-    <button className={filter === f ? 'chip active' : 'chip'} onClick={() => setFilter(f)}>
-      {label}
-    </button>
-  );
+  const offenGesamt = d.eigenschaften.filter(istOffen).length;
 
   return (
     <section className="card">
@@ -413,14 +394,14 @@ export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<
         <Bereiche schluessel="spezifikation">
           <Explain title="Was hier festgelegt wird">
             Die Gestaltung legt die ideale Geometrie fest. Die Zeichnung muss zusätzlich sagen, wie weit das reale Teil davon abweichen
-            darf. Alles, was nicht einzeln toleriert ist, regelt die Allgemeintoleranz im Schriftfeld. Hier steht für jede Eigenschaft der
-            Welle, welche Abweichung das konkret bedeutet und wo eine Funktion eine Einzelangabe verlangt. Es gilt das
-            Unabhängigkeitsprinzip (ISO 8015): Ein Durchmessermaß begrenzt nur das Zweipunktmaß (ISO 14405-1), nicht Rundheit, Geradheit
-            oder Lage. Passflächen brauchen deshalb die Hüllbedingung Ⓔ oder eigene Formtoleranzen.
+            darf. Alles, was nicht einzeln toleriert ist, regelt die Allgemeintoleranz im Schriftfeld. Hier gehst du jeden Abschnitt in
+            Schritten durch: Maß, Form, Lage, Oberfläche und Elemente. Vorschläge aus Lagerung, Welle-Nabe-Verbindung und Dichtung sind
+            gelb markiert; bestätigen oder ändern. Es gilt das Unabhängigkeitsprinzip (ISO 8015): Ein Durchmessermaß begrenzt nur das
+            Zweipunktmaß, nicht Rundheit, Geradheit oder Lage. Passflächen brauchen deshalb die Hüllbedingung Ⓔ oder eigene Formtoleranzen.
           </Explain>
-          <StandardLeiste std={s.standard} obj={s} setze={(standard) => setS({ standard })} patch={(x) => setS(x as Partial<SpezifikationEinstellungen>)} />
+          <StandardLeiste std={s.standard} obj={s} passt={sichtbarerStandard(s)} setze={(standard) => setS({ standard })} patch={(x) => setS(x as Partial<SpezifikationEinstellungen>)} />
 
-          <Kopf titel="Grundlagen" info={allgemeinText(s)} />
+          <Kopf titel="Grundlagen" info={allgemeinText(s, p)} />
           <div className="grid three">
             <SelectField<SpezifikationEinstellungen['system']>
               label="Allgemeintoleranzen nach"
@@ -434,33 +415,45 @@ export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<
               hint={
                 <Hilfe
                   was="ISO 22081 (2021) regelt allgemeine Spezifikationen neu: eine Flächenprofiltoleranz zu einem Bezugssystem für alle Flächen und ein allgemeines Größenmaß für Durchmesser und Breiten. ISO 2768-2 gilt als zurückgezogen."
-                  woher="Vorgabe der Hochschule oder Firma. Laut nationalem Vorwort der DIN EN ISO 22081 war der Ersatz von ISO 2768-2 nicht beabsichtigt; ältere Zeichnungen verweisen deshalb datiert auf „ISO 2768-2:1989“. Werte für ISO 22081 legt der Konstrukteur fest, Tabellen dafür bietet DIN 2769."
+                  woher="Vorgabe der Hochschule oder Firma. Werte für ISO 22081 liefert E DIN 2769:2026-09 (Entwurf). Ältere Zeichnungen verweisen datiert auf „ISO 2768-2:1989“."
                   wofuer="Welche Abweichungen ohne Einzelangabe zulässig sind."
                 />
               }
             />
             {s.system === '22081' ? (
               <>
-                <NumberField
-                  label="Flächenprofil t"
-                  unit="mm"
-                  value={s.profil}
-                  min={0}
-                  onChange={(profil) => setS({ profil })}
-                  standard={std('profil', s.profil)}
-                  hint={<Hilfe was="Breite der Toleranzzone um jede Fläche, die kein Größenmaß hat (Schultern, Stirnflächen, Kegel, Radien, Fasen), bezogen auf A–B und C. Jede Fläche darf also ±t/2 von ihrer Nennlage abweichen." woher="Frei wählbar; 0,5 mm ist das Beispiel der Norm. Tabellenwerte nach Größe bietet DIN 2769." />}
-                />
-                <SelectField<Groessenmass['art']>
-                  label="Allgemeines Größenmaß"
-                  value={s.groesse.art}
+                <SelectField<ProfilWahl>
+                  label="Flächenprofil"
+                  value={s.profilArt === 'din2769' ? s.profilGrad : 'wert'}
                   options={[
+                    ...(['A', 'B', 'C', 'D'] as const).map((b) => ({ value: b as ProfilWahl, label: `DIN 2769 Grad ${b}${s.profilArt === 'din2769' && s.profilGrad === b ? `${pr.grad?.slice(1)} (⌓ ${fmt(pr.t, 2)} mm)` : ''}` })),
+                    { value: 'wert', label: 'eigener Wert' },
+                  ]}
+                  onChange={(w) => (w === 'wert' ? setS({ profilArt: 'wert' }) : setS({ profilArt: 'din2769', profilGrad: w }))}
+                  standard={std('profilGrad', s.profilGrad)}
+                  hint={
+                    <Hilfe
+                      was="Breite der Toleranzzone um jede Fläche ohne Größenmaß (Schultern, Stirnflächen, Kegel, Radien, Fasen), bezogen auf A–B und C."
+                      woher={`E DIN 2769, Tabelle 1: Kennbuchstabe A (fein) bis D (grob), die Kennzahl folgt aus dem Durchmesser SD der kleinsten umschriebenen Kugel des Teils${pr.sd ? ` (hier SD ≈ ${fmt(pr.sd, 0)} mm)` : ''}.`}
+                    />
+                  }
+                />
+                {s.profilArt === 'wert' && <NumberField label="Flächenprofil t" unit="mm" value={s.profil} min={0} onChange={(profil) => setS({ profil })} standard={std('profil', s.profil)} />}
+                <SelectField<GroesseWahl>
+                  label="Allgemeines Größenmaß"
+                  value={groesseWahl(s.groesse)}
+                  options={[
+                    { value: 'din-a', label: 'DIN 2769 Klasse a (fein)' },
+                    { value: 'din-b', label: 'DIN 2769 Klasse b' },
+                    { value: 'din-c', label: 'DIN 2769 Klasse c' },
+                    { value: 'din-d', label: 'DIN 2769 Klasse d (grob)' },
                     { value: 'tabelle', label: 'Tabelle ISO 2768-1' },
                     { value: 'js', label: 'Toleranzgrad js (ISO 286)' },
                     { value: 'fest', label: 'fester Wert ±t' },
                   ]}
-                  onChange={(art) => setS({ groesse: art === 'fest' ? { art, t: 0.2 } : art === 'js' ? { art, grad: 13 } : { art } })}
+                  onChange={(w) => setS({ groesse: groesseAus(w, s.groesse) })}
                   standard={std('groesse', s.groesse)}
-                  hint={<Hilfe was="Toleranz für alle Durchmesser, Bund- und Nutbreiten ohne eigene Toleranz." woher="ISO 22081, Tabelle 2: ±t, ein Toleranzgrad wie js13 oder eine Tabelle, auf die im Schriftfeld verwiesen wird." wofuer="Größenmaße; ihre Form und Lage begrenzt die allgemeine Spezifikation nicht (Regel D1)." />}
+                  hint={<Hilfe was="Toleranz für alle Durchmesser, Bund- und Nutbreiten ohne eigene Toleranz." woher="ISO 22081, Tabelle 2: ±t, ein Toleranzgrad wie js13 oder eine Tabelle; E DIN 2769, Tabelle 4: Klassen a bis d nach Nennmaß (z. B. Ø35 in b: ±0,3)." wofuer="Größenmaße; ihre Form und Lage begrenzt die allgemeine Spezifikation nicht (Regel D1)." />}
                 />
                 {s.groesse.art === 'tabelle' && (
                   <SelectField<LaengenKlasse>
@@ -472,12 +465,7 @@ export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<
                   />
                 )}
                 {s.groesse.art === 'js' && (
-                  <SelectField<number>
-                    label="Toleranzgrad"
-                    value={s.groesse.grad}
-                    options={[11, 12, 13, 14, 15, 16].map((g) => ({ value: g, label: `js${g}` }))}
-                    onChange={(grad) => setS({ groesse: { art: 'js', grad } })}
-                  />
+                  <SelectField<number> label="Toleranzgrad" value={s.groesse.grad} options={[11, 12, 13, 14, 15, 16].map((g) => ({ value: g, label: `js${g}` }))} onChange={(grad) => setS({ groesse: { art: 'js', grad } })} />
                 )}
                 {s.groesse.art === 'fest' && <NumberField label="Größenmaß ±t" unit="mm" value={s.groesse.t} min={0} onChange={(t) => setS({ groesse: { art: 'fest', t } })} />}
               </>
@@ -536,42 +524,38 @@ export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<
             />
           </div>
 
-          <Kopf titel="Toleranzlandkarte" info={`${z.einzeln} einzeln · ${z.funktion} offen · ${z.allgemein} allgemein`} />
-          <Toleranzlandkarte p={p} d={d} auswahl={auswahl} onWahl={setAuswahl} />
-          <div className="chips spez-filter">
-            {chip('alle', `Alle (${z.gesamt})`)}
-            {chip('funktion', `Einzelangabe oder Norm (${z.gesamt - z.allgemein})`)}
-            {offen.length > 0 && chip('vorschlag', `Vorschlag ungeprüft (${offen.length})`)}
-            {chip('allgemein', `Der Allgemeintoleranz überlassen (${z.allgemein})`)}
-            {gewaehlt && (
-              <button className="chip active" onClick={() => setAuswahl(undefined)} title="Auswahl aufheben">
-                {gewaehlt.name} ×
-              </button>
-            )}
-          </div>
-          {offen.length > 0 && (
-            <div className="spez-leiste">
-              <span>
-                {offen.length} {offen.length === 1 ? 'Vorschlag ist' : 'Vorschläge sind'} noch nicht geprüft. Jeder Vorschlag nennt seine Quelle; Richtwerte sind nicht aus einer Norm.
-              </span>
-              <button onClick={alleUebernehmen}>
-                <Icon name="check" /> Alle übernehmen
-              </button>
-            </div>
-          )}
-          <EigenschaftenTabelle p={p} d={d} geo={s.geo} filter={filterFn} aktionen={aktionen} />
+          <Kopf titel="Übersicht" info={offenGesamt ? `${offenGesamt} Angaben offen` : 'alles geprüft'} />
+          <Toleranzlandkarte p={p} d={d} auswahl={offen} onWahl={oeffne} />
 
-          <Kopf
-            titel="Ideal und real"
-            info={
-              <Hilfe
-                was="Eine mögliche reale Welle, die jede Angabe gerade noch einhält. So wird sichtbar, was eine Angabe tatsächlich begrenzt und was nicht: Ein Durchmessermaß allein prüft nur das Zweipunktmaß, ein Gleichdick mit großer Rundheitsabweichung besteht diese Prüfung."
-                woher="Modell: örtliches Zweipunktmaß kegelig zwischen den Grenzmaßen, Querschnitt als Gleichdick mit drei Bögen, Achse gebogen und versetzt. Grenzen: Hülle Ⓔ (ISO 14405-1), Zylinderform bzw. Rundheit, Rund- oder Gesamtrundlauf (ISO 1101). Nicht begrenzte Abweichungen zeigt ein Beispielwert von 1,5 × Maßtoleranz."
-                wofuer="Prüfen, ob die Zeichnung die Funktion sichert: Lagersitz, Pressverband und Dichtung brauchen begrenzte Form und Lage."
-              />
-            }
-          />
-          <RealgestaltAnsicht p={p} d={d} auswahl={auswahl} onWahl={setAuswahl} />
+          <Kopf titel="Abschnitte" />
+          <div className="spez-karten">
+            {karten.map((st, j) => {
+              const a = st.abschnitt;
+              const lager = a.id === d.lagerA?.id ? ' (Lager A)' : a.id === d.lagerB?.id ? ' (Lager B)' : '';
+              const naechste = karten[j + 1]?.abschnitt;
+              return (
+                <AbschnittKarte
+                  key={a.id}
+                  p={p}
+                  d={d}
+                  a={a}
+                  titel={`${a.name}${lager}: ${a.art === 'kegel' ? 'Kegel' : `Ø${fmt(a.d)}`} × ${fmt(a.l)}`}
+                  zeilen={d.eigenschaften.filter((x) => x.abschnittId === a.id)}
+                  angaben={angaben}
+                  geo={s.geo}
+                  akt={akt}
+                  offen={offen === a.id}
+                  onOffen={(o) => oeffne(o ? a.id : undefined)}
+                  naechster={naechste ? naechste.name : gesamt.length ? 'Welle gesamt' : undefined}
+                  onFertig={() => oeffne(naechste ? naechste.id : gesamt.length ? 'gesamt' : undefined)}
+                />
+              );
+            })}
+            <GesamtKarte zeilen={gesamt} angaben={angaben} geo={s.geo} akt={akt} offen={offen === 'gesamt'} onOffen={(o) => oeffne(o ? 'gesamt' : undefined)} />
+          </div>
+          <Collapsible zu summary="Alle Eigenschaften als Tabelle">
+            <EigenschaftenTabelle p={p} d={d} geo={s.geo} />
+          </Collapsible>
 
           <Kopf titel="Ergebnis" />
           <Ergebnis kriterien={pruef.kriterien} hinweise={[...pruef.widersprueche.map((text) => ({ art: 'warn' as const, text })), ...spezifikationHinweise(p, d, s)]} />

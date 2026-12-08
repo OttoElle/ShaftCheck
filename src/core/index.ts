@@ -16,3 +16,4 @@ export * from './verformung';
 export * from './profil';
 export * from './gps';
 export * from './realgestalt';
+export * from './din2769';
