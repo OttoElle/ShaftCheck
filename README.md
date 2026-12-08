@@ -67,7 +67,7 @@ Jedes Modul baut aus denselben Teilen, statt eigene Lösungen einzuführen:
 | Gestaltung | Kontur aus Abschnitten, Übersetzung der Kerbstellen in die Kerbformen der DIN 743-2; Stellen außerhalb des Geltungsbereichs (Gewinde, innere Kerben, dünne Wand, Querbohrung in Hohlwelle, Grenzen der Formzahlgleichungen) erhalten den Status „nicht abgedeckt“ statt „erfüllt“ |
 | CAD-Export | Ein gemeinsames Wellenprofil aus Linien und Bögen (`src/core/profil.ts`) speist alle Skizzen und den Export. Der Volumenkörper entsteht im Browser mit [replicad](https://replicad.xyz) und OpenCascade (WebAssembly, LGPL-2.1), das erst beim ersten Export in einem Web Worker nachgeladen wird (`src/app/cad/`). Passfedernuten (Form A, DIN 6885-1) und Querbohrungen werden abgezogen, die Längsnut im Gewinde vereinfacht; Profilwellen fehlen noch |
 | Verformung | Biegelinie abgesetzter Wellen in zwei Ebenen (numerische Integration von M/EI), Neigung, Verdrehwinkel, biegekritische Drehzahl nach Rayleigh |
-| Spezifikation | Allgemeintoleranzen nach DIN ISO 2768-1 (Tabellen 1 bis 3), Tolerierungsgrundsatz ISO 8015, Größenmaße nach ISO 14405-1, Bezüge nach ISO 5459 |
+| Spezifikation | Allgemeintoleranzen nach ISO 22081 (Flächenprofil zum Bezugssystem, allgemeines Größenmaß, Regeln D1/D3) oder DIN ISO 2768-1 (Tabellen 1 bis 3), Tolerierungsgrundsatz ISO 8015, Größenmaße nach ISO 14405-1, Bezüge nach ISO 5459 |
 
 Zeit- und Betriebsfestigkeit (DIN 743-4) mit Lastkollektiv und Miner-Regel ist enthalten. Die Tests rechnen alle drei Beispiele aus DIN 743 Beiblatt 1:2024-07 nach.
 

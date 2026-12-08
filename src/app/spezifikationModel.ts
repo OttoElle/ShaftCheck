@@ -3,7 +3,7 @@
  * Abweichung, die ohne Einzelangabe zulässig ist (Toleranzlandkarte). Die Geometrie kommt aus der Gestaltung, die
  * Lagerstellen aus Lagersitzen und Entwurf.
  */
-import { eigenschaften, kontur, type Eigenschaft, type GeoKlasse, type LaengenKlasse } from '../core';
+import { eigenschaften, groesseText, kontur, type Eigenschaft, type GeoKlasse, type Groessenmass, type LaengenKlasse } from '../core';
 import { lagersitz } from './lagerModel';
 import type { Welle } from './model';
 import { eintraege, type Standardwerte } from './standard';
@@ -11,7 +11,13 @@ import { eintraege, type Standardwerte } from './standard';
 export interface SpezifikationEinstellungen {
   /** vorbelegte, noch nicht geprüfte Werte (Pfade relativ zu diesem Objekt) */
   standard?: Standardwerte;
-  /** Allgemeintoleranz für Längen und Winkel (ISO 2768-1) */
+  /** System der Allgemeintoleranzen: ISO 2768 (Teil 1 und 2) oder ISO 22081 */
+  system: '2768' | '22081';
+  /** ISO 22081: Flächenprofiltoleranz in mm zum Bezugssystem A–B, C */
+  profil: number;
+  /** ISO 22081: allgemeine Größenmaßspezifikation */
+  groesse: Groessenmass;
+  /** Allgemeintoleranz für Längen und Winkel (ISO 2768-1); bei ISO 22081 Tabelle für die Größenmaße */
   laenge: LaengenKlasse;
   /** Allgemeintoleranz für Form und Lage (ISO 2768-2), 'keine' = nur Teil 1 */
   geo: GeoKlasse;
@@ -19,10 +25,10 @@ export interface SpezifikationEinstellungen {
   bemassung: 'kette' | 'bezug';
 }
 
-const STANDARD_PFADE = ['laenge', 'geo', 'bemassung'];
+const STANDARD_PFADE = ['system', 'profil', 'groesse', 'laenge', 'geo', 'bemassung'];
 
 export function neueSpezifikation(): SpezifikationEinstellungen {
-  return { laenge: 'm', geo: 'K', bemassung: 'kette' };
+  return { system: '22081', profil: 0.5, groesse: { art: 'tabelle' }, laenge: 'm', geo: 'K', bemassung: 'kette' };
 }
 
 export function spezifikationAnlegen(): Partial<Welle> {
@@ -31,7 +37,10 @@ export function spezifikationAnlegen(): Partial<Welle> {
 }
 
 /** Kurzschreibweise der Allgemeintoleranz wie im Schriftfeld, z. B. „ISO 2768-mK“ */
-export const allgemeinText = (s: Pick<SpezifikationEinstellungen, 'laenge' | 'geo'>) => `ISO 2768-${s.laenge}${s.geo === 'keine' ? '' : s.geo}`;
+export const allgemeinText = (s: Pick<SpezifikationEinstellungen, 'system' | 'profil' | 'groesse' | 'laenge' | 'geo'>) =>
+  s.system === '22081'
+    ? `ISO 22081 ⌓${s.profil.toLocaleString('de-DE')} A–B C, Größenmaße ${groesseText(s.groesse, s.laenge)}`
+    : `ISO 2768-${s.laenge}${s.geo === 'keine' ? '' : s.geo}`;
 
 /** Festlager der Welle: aus der Lagerung, sonst aus dem Entwurf */
 export function festlagerStelle(p: Welle): 'A' | 'B' {
@@ -62,7 +71,6 @@ export function spezifikationsDaten(p: Welle): SpezifikationsDaten {
   if (c && c.s === s && c.e === p.entwurf && c.l === p.lagerung) return c.d;
   const lagerA = lagersitz(p, 'A');
   const lagerB = lagersitz(p, 'B');
-  const liste = eigenschaften(g.abschnitte, { laenge: s.laenge, geo: s.geo, bemassung: s.bemassung, lagerA: lagerA?.id, lagerB: lagerB?.id, bohrungen: g.bohrungen });
   // Bezug C: Anlageschulter des Festlagers, bevorzugt zur Wellenmitte hin
   let bezugC: SpezifikationsDaten['bezugC'];
   const fest = festlager === 'A' ? lagerA : lagerB;
@@ -78,6 +86,18 @@ export function spezifikationsDaten(p: Welle): SpezifikationsDaten {
       }
     }
   }
+  const liste = eigenschaften(g.abschnitte, {
+    system: s.system,
+    profil: s.profil,
+    groesse: s.groesse,
+    bezugC,
+    laenge: s.laenge,
+    geo: s.geo,
+    bemassung: s.bemassung,
+    lagerA: lagerA?.id,
+    lagerB: lagerB?.id,
+    bohrungen: g.bohrungen,
+  });
   const fehler = !lagerA || !lagerB ? 'Für den gemeinsamen Bezug A–B braucht die Gestaltung zwei Lagersitze; ohne sie fehlen die Lauftoleranzen.' : undefined;
   const d: SpezifikationsDaten = { eigenschaften: liste, lagerA, lagerB, bezugC, festlager, fehler };
   cache.set(g, { s, e: p.entwurf, l: p.lagerung, d });
@@ -92,6 +112,6 @@ export function spezifikationZahlen(d: SpezifikationsDaten) {
     funktion: e.filter((x) => x.status === 'funktion').length,
     norm: e.filter((x) => x.status === 'norm').length,
     allgemein: e.filter((x) => x.status === 'allgemein').length,
-    unbegrenzt: e.filter((x) => x.geo && x.tol === undefined).length,
+    unbegrenzt: e.filter((x) => x.unbegrenzt).length,
   };
 }

@@ -227,7 +227,7 @@ function modulDetails(p: Welle, m: Modul): [ReactNode, ReactNode][] {
     const d = spezifikationsDaten(p);
     const z = spezifikationZahlen(d);
     return [
-      ['Allgemeintoleranz', `${allgemeinText(s)}, Längsmaße ${s.bemassung === 'kette' ? 'als Kette' : 'ab linkem Ende'}`],
+      ['Allgemeintoleranz', s.system === '22081' ? allgemeinText(s) : `${allgemeinText(s)}, Längsmaße ${s.bemassung === 'kette' ? 'als Kette' : 'ab linkem Ende'}`],
       ['Bezüge', d.lagerA && d.lagerB ? `A–B aus den Lagersitzen ${d.lagerA.name} und ${d.lagerB.name}${d.bezugC ? ', C an der Festlagerschulter' : ''}` : (d.fehler ?? '–')],
       ['Eigenschaften', `${z.gesamt}: ${z.funktion} brauchen eine Einzelangabe, ${z.norm} nach eigener Norm, ${z.allgemein} allgemein`],
     ];

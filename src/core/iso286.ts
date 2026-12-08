@@ -1,5 +1,5 @@
 /**
- * ISO-Toleranzsystem für Längenmaße (DIN EN ISO 286-1): Grundtoleranzen IT4 bis IT11 und Grundabmaße der Wellen
+ * ISO-Toleranzsystem für Längenmaße (DIN EN ISO 286-1): Grundtoleranzen IT4 bis IT16 und Grundabmaße der Wellen
  * für Nennmaße bis 500 mm. Bohrungen nur im System Einheitsbohrung (H, unteres Abmaß 0).
  * Alle Abmaße in µm.
  */
@@ -15,6 +15,12 @@ const IT: Record<number, number[]> = {
   9: [25, 30, 36, 43, 52, 62, 74, 87, 100, 115, 130, 140, 155],
   10: [40, 48, 58, 70, 84, 100, 120, 140, 160, 185, 210, 230, 250],
   11: [60, 75, 90, 110, 130, 160, 190, 220, 250, 290, 320, 360, 400],
+  // gröbere Grade für allgemeine Größenmaße (z. B. js13 nach ISO 22081)
+  12: [100, 120, 150, 180, 210, 250, 300, 350, 400, 460, 520, 570, 630],
+  13: [140, 180, 220, 270, 330, 390, 460, 540, 630, 720, 810, 890, 970],
+  14: [250, 300, 360, 430, 520, 620, 740, 870, 1000, 1150, 1300, 1400, 1550],
+  15: [400, 480, 580, 700, 840, 1000, 1200, 1400, 1600, 1850, 2100, 2300, 2500],
+  16: [600, 750, 900, 1100, 1300, 1600, 1900, 2200, 2500, 2900, 3200, 3600, 4000],
 };
 export const IT_GRADE = [4, 5, 6, 7, 8, 9, 10, 11];
 

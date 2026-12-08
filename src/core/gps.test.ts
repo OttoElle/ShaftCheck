@@ -109,3 +109,37 @@ describe('Eigenschaften der Welle', () => {
     expect(laengenKette(kontur(welle), 0, 70, { laenge: 'm', bemassung: 'bezug' })!.tol).toBe(0.3);
   });
 });
+
+describe('ISO 22081', () => {
+  const e = eigenschaften(welle, { ...ein, system: '22081', profil: 0.5, groesse: { art: 'tabelle' }, bezugC: { abschnittId: 'Z', seite: 'links' } });
+  const get = (id: string) => e.find((x) => x.id === id);
+
+  it('Durchmesser bekommen das allgemeine Größenmaß, Form und Lauf der Zylinder sind nicht begrenzt (Regel D1)', () => {
+    expect(get('Z:d')).toMatchObject({ tol: 0.3 });
+    expect(get('Z:rundlauf')).toMatchObject({ unbegrenzt: true });
+    expect(get('Z:rundlauf')!.quelle).toMatch(/D1/);
+    expect(get('A:rundheit')!.quelle).toMatch(/D3/);
+  });
+
+  it('Schultern liegen in der Flächenprofilzone, Bezug C braucht eine Einzelangabe', () => {
+    expect(get('Z:schulter-rechts')).toMatchObject({ tol: 0.5, zone: true });
+    expect(get('Z:schulter-links')).toMatchObject({ status: 'funktion', unbegrenzt: true, name: 'Bezugselement C' });
+  });
+
+  it('Bund ist Größenmaß, Absatzlängen gehen über das Profil, Gesamtlänge ist Größenmaß', () => {
+    expect(get('Z:l')).toMatchObject({ tol: 0.3, name: 'Länge (Bundbreite)' });
+    expect(get('E:l')).toBeUndefined();
+    expect(get('gesamt:l')).toMatchObject({ tol: 0.5 });
+    expect(get('gesamt:lagerabstand')!.tol).toBe(0.5);
+  });
+
+  it('Radien im Profil, Hinweis mit r − t/2', () => {
+    expect(get('E:radius')).toMatchObject({ zone: true, tol: 0.5 });
+    expect(get('E:radius')!.hinweis).toMatch(/0,75 mm/);
+  });
+
+  it('Größenmaß als Toleranzgrad js13', () => {
+    const j = eigenschaften(welle, { ...ein, system: '22081', profil: 0.5, groesse: { art: 'js', grad: 13 } });
+    expect(j.find((x) => x.id === 'Z:d')!.tol).toBeCloseTo(0.195, 9); // IT13 bei 45 mm = 390 µm
+  });
+});

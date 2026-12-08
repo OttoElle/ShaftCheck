@@ -3,7 +3,7 @@
  * Eigenschaft der Welle, ob sie eine Einzelangabe braucht oder welche Abweichung die Allgemeintoleranz zulässt.
  */
 import { useState, type ReactNode } from 'react';
-import { GEO_TABELLEN, kontur, LAENGEN_KLASSE_NAME, winkelText, type Abschnitt, type Eigenschaft, type GeoKlasse, type LaengenKlasse, type SpezStatus } from '../core';
+import { GEO_TABELLEN, kontur, LAENGEN_KLASSE_NAME, winkelText, type Abschnitt, type Eigenschaft, type GeoKlasse, type Groessenmass, type LaengenKlasse, type SpezStatus } from '../core';
 import { Bereiche, Kopf } from './bereiche';
 import { fmt } from './format';
 import { Explain, Hilfe } from './help';
@@ -11,7 +11,7 @@ import type { Welle } from './model';
 import { href } from './navigation';
 import { allgemeinText, spezifikationsDaten, spezifikationZahlen, type SpezifikationEinstellungen, type SpezifikationsDaten } from './spezifikationModel';
 import { markierer } from './standard';
-import { Hinweise, SelectField, StandardLeiste, Uebernommen, type Hinweis } from './ui';
+import { Hinweise, NumberField, SelectField, StandardLeiste, Uebernommen, type Hinweis } from './ui';
 import { Mittellinie, WellenKontur } from './wellenZeichnung';
 
 export const STATUS_NAME: Record<SpezStatus, string> = { funktion: 'einzeln angeben', norm: 'eigene Norm', allgemein: 'allgemein' };
@@ -22,10 +22,12 @@ const RANG: Record<SpezStatus, number> = { allgemein: 0, norm: 1, funktion: 2 };
 /** Zulässige Abweichung als Text */
 export function zulaessigText(x: Eigenschaft, geo: GeoKlasse): string {
   if (x.tol !== undefined) {
+    if (x.zone) return `Zone ${fmt(x.tol, 3)} mm (±${fmt(x.tol / 2, 3)})`;
     if (x.einheit === '°') return `${winkelText(x.tol)}${x.tolLaenge !== undefined ? ` (≙ ${fmt(x.tolLaenge, 3)} mm)` : ''}`;
     return x.geo ? `${fmt(x.tol, 3)} mm` : `±${fmt(x.tol, 3)} mm`;
   }
-  if (x.geo) return geo === 'keine' ? 'nicht begrenzt' : GEO_TABELLEN ? 'nicht begrenzt' : `nach ISO 2768-${geo}`;
+  if (x.unbegrenzt) return 'nicht begrenzt';
+  if (x.geo) return GEO_TABELLEN ? 'nicht begrenzt' : `nach ISO 2768-${geo}`;
   if (x.status !== 'allgemein') return 'nach Norm, siehe Quelle';
   if (x.nenn !== undefined && x.nenn < 0.5) return 'unter 0,5 mm: einzeln angeben';
   return '–';
@@ -235,7 +237,7 @@ function SpezGruppe({ titel, zeilen, geo }: { titel: string; zeilen: Eigenschaft
             <td className="num">{nennText(x)}</td>
             <td className="num" title={x.quelle}>
               <span className={offen ? 'error' : zul === 'nicht begrenzt' || zul.startsWith('nach') ? 'muted' : undefined}>{zul}</span>
-              <div className="hint">{x.quelle}</div>
+              <div className="hint">{zul === 'nicht begrenzt' ? x.quelle.replace(/^nicht begrenzt:?\s*\(?/, '').replace(/\)$/, '') : x.quelle}</div>
             </td>
             <td>
               <span className={`spez-status ${x.status}`}>{STATUS_NAME[x.status]}</span>
@@ -258,10 +260,16 @@ export function spezifikationHinweise(p: Welle, d: SpezifikationsDaten, s: Spezi
     if (!f.length) continue;
     const dx = d.eigenschaften.find((x) => x.id === `${a.id}:d`);
     const namen = [...new Set(f.map((x) => (x.element === 'Mantel' ? x.name : `${x.element} (${x.name})`)))].join(', ');
-    const allgemein = dx?.tol !== undefined && dx.status === 'funktion' ? ` Die Allgemeintoleranz ließe Ø${fmt(a.d)} ±${fmt(dx.tol)} mm zu${s.geo === 'keine' ? ' und begrenzt Form und Lage nicht' : ''}.` : '';
+    const allgemein = dx?.tol !== undefined && dx.status === 'funktion' ? ` Die Allgemeintoleranz ließe Ø${fmt(a.d)} ±${fmt(dx.tol)} mm zu${s.geo === 'keine' || s.system === '22081' ? ' und begrenzt Form und Lage nicht' : ''}.` : '';
     h.push({ art: 'warn', text: <>{a.name}: {namen} brauchen Einzelangaben.{allgemein}</> });
   }
-  if (s.geo === 'keine')
+  if (s.system === '22081') {
+    h.push({
+      art: 'warn',
+      text: 'ISO 22081: Durchmesser sind Größenmaße und deshalb von der Flächenprofilangabe ausgenommen (Regel D1). Rundheit, Geradheit und Rundlauf der Zylinder sind damit nicht begrenzt, ebenso die Lage von Querbohrungen und Nuten. Wo das stört, braucht es Einzelangaben.',
+    });
+    h.push('Die Bezugselemente A, B und C fallen nicht unter die allgemeine Spezifikation (Regel D3); sie brauchen eigene Form- bzw. Lagetoleranzen.');
+  } else if (s.geo === 'keine')
     h.push({
       art: 'warn',
       text: 'Ohne ISO 2768-2 auf der Zeichnung sind Rundheit, Geradheit, Rundlauf und Symmetrie nirgends begrenzt: Nach dem Unabhängigkeitsprinzip begrenzt ein Durchmessermaß nur das Zweipunktmaß. Schultern sind nur in ihrer Richtung über die Winkeltoleranz begrenzt.',
@@ -305,38 +313,101 @@ export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<
 
           <Kopf titel="Grundlagen" info={allgemeinText(s)} />
           <div className="grid three">
-            <SelectField<LaengenKlasse>
-              label="Allgemeintoleranz Längen und Winkel"
-              value={s.laenge}
-              options={(['f', 'm', 'c', 'v'] as const).map((x) => ({ value: x, label: `ISO 2768-${x} (${LAENGEN_KLASSE_NAME[x]})` }))}
-              onChange={(laenge) => setS({ laenge })}
-              standard={std('laenge', s.laenge)}
-              hint={<Hilfe was="Grenzabmaße für alle Längen, Durchmesser, Radien, Fasen und Winkel ohne eigene Toleranz (ISO 2768-1)." woher="Steht im Schriftfeld, z. B. „ISO 2768-mK“. Vorgabe der Hochschule oder Firma; für gedrehte Wellen meist m." wofuer="Toleranzlandkarte und Tabelle unten." />}
-            />
-            <SelectField<GeoKlasse>
-              label="Allgemeintoleranz Form und Lage"
-              value={s.geo}
+            <SelectField<SpezifikationEinstellungen['system']>
+              label="Allgemeintoleranzen nach"
+              value={s.system}
               options={[
-                { value: 'H', label: 'ISO 2768-H (fein)' },
-                { value: 'K', label: 'ISO 2768-K (mittel)' },
-                { value: 'L', label: 'ISO 2768-L (grob)' },
-                { value: 'keine', label: 'keine (nur ISO 2768-1)' },
+                { value: '22081', label: 'ISO 22081 (Flächenprofil + Größenmaß)' },
+                { value: '2768', label: 'ISO 2768-1 und -2 (z. B. mK)' },
               ]}
-              onChange={(geo) => setS({ geo })}
-              standard={std('geo', s.geo)}
-              hint={<Hilfe was="Allgemeintoleranzen für Geradheit, Rundheit, Rundlauf, Planlauf, Symmetrie (ISO 2768-2)." woher="Zweiter Buchstabe im Schriftfeld (H, K, L). ISO 2768-2 ist zurückgezogen, steht aber noch auf den meisten Zeichnungen; Nachfolger ist ISO 22081." wofuer="Ohne sie begrenzt auf der Zeichnung nichts die Form und Lage der nicht einzeln tolerierten Flächen." />}
+              onChange={(system) => setS({ system })}
+              standard={std('system', s.system)}
+              hint={
+                <Hilfe
+                  was="ISO 22081 (2021) regelt allgemeine Spezifikationen neu: eine Flächenprofiltoleranz zu einem Bezugssystem für alle Flächen und ein allgemeines Größenmaß für Durchmesser und Breiten. ISO 2768-2 gilt als zurückgezogen."
+                  woher="Vorgabe der Hochschule oder Firma. Laut nationalem Vorwort der DIN EN ISO 22081 war der Ersatz von ISO 2768-2 nicht beabsichtigt; ältere Zeichnungen verweisen deshalb datiert auf „ISO 2768-2:1989“. Werte für ISO 22081 legt der Konstrukteur fest, Tabellen dafür bietet DIN 2769."
+                  wofuer="Welche Abweichungen ohne Einzelangabe zulässig sind."
+                />
+              }
             />
-            <SelectField<SpezifikationEinstellungen['bemassung']>
-              label="Längsmaße"
-              value={s.bemassung}
-              options={[
-                { value: 'kette', label: 'als Kette (Abschnittslängen)' },
-                { value: 'bezug', label: 'ab linkem Wellenende' },
-              ]}
-              onChange={(bemassung) => setS({ bemassung })}
-              standard={std('bemassung', s.bemassung)}
-              hint={<Hilfe was="Wie die Längen auf der Zeichnung stehen." woher="Bei einer Kette addieren sich die Abmaße entlang der Welle; ab einem Ende hat jede Lage ihr eigenes Abmaß." wofuer="Abweichung der Lagen und Abstände, z. B. zwischen den Lagersitzen." />}
-            />
+            {s.system === '22081' ? (
+              <>
+                <NumberField
+                  label="Flächenprofil t"
+                  unit="mm"
+                  value={s.profil}
+                  min={0}
+                  onChange={(profil) => setS({ profil })}
+                  standard={std('profil', s.profil)}
+                  hint={<Hilfe was="Breite der Toleranzzone um jede Fläche, die kein Größenmaß hat (Schultern, Stirnflächen, Kegel, Radien, Fasen), bezogen auf A–B und C. Jede Fläche darf also ±t/2 von ihrer Nennlage abweichen." woher="Frei wählbar; 0,5 mm ist das Beispiel der Norm. Tabellenwerte nach Größe bietet DIN 2769." />}
+                />
+                <SelectField<Groessenmass['art']>
+                  label="Allgemeines Größenmaß"
+                  value={s.groesse.art}
+                  options={[
+                    { value: 'tabelle', label: 'Tabelle ISO 2768-1' },
+                    { value: 'js', label: 'Toleranzgrad js (ISO 286)' },
+                    { value: 'fest', label: 'fester Wert ±t' },
+                  ]}
+                  onChange={(art) => setS({ groesse: art === 'fest' ? { art, t: 0.2 } : art === 'js' ? { art, grad: 13 } : { art } })}
+                  standard={std('groesse', s.groesse)}
+                  hint={<Hilfe was="Toleranz für alle Durchmesser, Bund- und Nutbreiten ohne eigene Toleranz." woher="ISO 22081, Tabelle 2: ±t, ein Toleranzgrad wie js13 oder eine Tabelle, auf die im Schriftfeld verwiesen wird." wofuer="Größenmaße; ihre Form und Lage begrenzt die allgemeine Spezifikation nicht (Regel D1)." />}
+                />
+                {s.groesse.art === 'tabelle' && (
+                  <SelectField<LaengenKlasse>
+                    label="Tabelle ISO 2768-1, Klasse"
+                    value={s.laenge}
+                    options={(['f', 'm', 'c', 'v'] as const).map((x) => ({ value: x, label: `${x} (${LAENGEN_KLASSE_NAME[x]})` }))}
+                    onChange={(laenge) => setS({ laenge })}
+                    standard={std('laenge', s.laenge)}
+                  />
+                )}
+                {s.groesse.art === 'js' && (
+                  <SelectField<number>
+                    label="Toleranzgrad"
+                    value={s.groesse.grad}
+                    options={[11, 12, 13, 14, 15, 16].map((g) => ({ value: g, label: `js${g}` }))}
+                    onChange={(grad) => setS({ groesse: { art: 'js', grad } })}
+                  />
+                )}
+                {s.groesse.art === 'fest' && <NumberField label="Größenmaß ±t" unit="mm" value={s.groesse.t} min={0} onChange={(t) => setS({ groesse: { art: 'fest', t } })} />}
+              </>
+            ) : (
+              <>
+                <SelectField<LaengenKlasse>
+                  label="Längen und Winkel (ISO 2768-1)"
+                  value={s.laenge}
+                  options={(['f', 'm', 'c', 'v'] as const).map((x) => ({ value: x, label: `ISO 2768-${x} (${LAENGEN_KLASSE_NAME[x]})` }))}
+                  onChange={(laenge) => setS({ laenge })}
+                  standard={std('laenge', s.laenge)}
+                  hint={<Hilfe was="Grenzabmaße für alle Längen, Durchmesser, Radien, Fasen und Winkel ohne eigene Toleranz (ISO 2768-1)." woher="Steht im Schriftfeld, z. B. „ISO 2768-mK“; für gedrehte Wellen meist m." />}
+                />
+                <SelectField<GeoKlasse>
+                  label="Form und Lage (ISO 2768-2)"
+                  value={s.geo}
+                  options={[
+                    { value: 'H', label: 'H (fein)' },
+                    { value: 'K', label: 'K (mittel)' },
+                    { value: 'L', label: 'L (grob)' },
+                    { value: 'keine', label: 'keine (nur ISO 2768-1)' },
+                  ]}
+                  onChange={(geo) => setS({ geo })}
+                  standard={std('geo', s.geo)}
+                  hint={<Hilfe was="Allgemeintoleranzen für Geradheit, Rundheit, Rundlauf, Planlauf, Symmetrie (ISO 2768-2:1989, zurückgezogen)." woher="Zweiter Buchstabe im Schriftfeld (H, K, L)." wofuer="Ohne sie begrenzt nichts die Form und Lage der nicht einzeln tolerierten Flächen." />}
+                />
+                <SelectField<SpezifikationEinstellungen['bemassung']>
+                  label="Längsmaße"
+                  value={s.bemassung}
+                  options={[
+                    { value: 'kette', label: 'als Kette (Abschnittslängen)' },
+                    { value: 'bezug', label: 'ab linkem Wellenende' },
+                  ]}
+                  onChange={(bemassung) => setS({ bemassung })}
+                  standard={std('bemassung', s.bemassung)}
+                  hint={<Hilfe was="Wie die Längen auf der Zeichnung stehen." woher="Bei einer Kette addieren sich die Abmaße entlang der Welle; ab einem Ende hat jede Lage ihr eigenes Abmaß." />}
+                />
+              </>
+            )}
           </div>
           <div className="grid three">
             <Uebernommen label="Kontur" wert={konturText} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={<Hilfe wofuer="Alle Formelemente der Welle und ihre Nennmaße." />} />

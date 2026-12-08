@@ -6,6 +6,7 @@
  * Form oder Lage. Werte der Tabellen: DIN ISO 2768-1:1991-06, Tabellen 1 bis 3 (Grenzabmaße in mm bzw. Grad).
  */
 import { kontur, ringnut, type Abschnitt, type Bohrungen } from './contour';
+import { grundtoleranz } from './iso286';
 import { passfederFuer } from './passfeder';
 import { aussenkanten } from './profil';
 
@@ -117,9 +118,24 @@ export interface Eigenschaft {
   grund?: string;
   /** Hinweis ohne Handlungsbedarf (z. B. Kerbradius im Nachweis) */
   hinweis?: string;
+  /** tol ist die Breite einer Toleranzzone (Flächenprofil), symmetrisch zur Nenngeometrie */
+  zone?: boolean;
+  /** durch die Allgemeintoleranz ausdrücklich nicht begrenzt */
+  unbegrenzt?: boolean;
 }
 
+/** Allgemeine Größenmaßspezifikation nach ISO 22081: Tabelle von ISO 2768-1, fester Wert ±t oder Grad js n (ISO 286) */
+export type Groessenmass = { art: 'tabelle' } | { art: 'fest'; t: number } | { art: 'js'; grad: number };
+
 export interface SpezEingabe {
+  /** System der Allgemeintoleranzen: ISO 2768 (Teil 1 und 2) oder ISO 22081 (Flächenprofil + allgemeines Größenmaß) */
+  system?: '2768' | '22081';
+  /** nur ISO 22081: Flächenprofiltoleranz t in mm (Zonenbreite) zum Bezugssystem A–B, C */
+  profil?: number;
+  /** nur ISO 22081: allgemeine Größenmaßspezifikation */
+  groesse?: Groessenmass;
+  /** nur ISO 22081: Schulter des Festlagers als Bezug C */
+  bezugC?: { abschnittId: string; seite: 'links' | 'rechts' };
   laenge: LaengenKlasse;
   geo: GeoKlasse;
   /** Längsmaße als Kette (Abschnittslängen) oder als Lagen ab dem linken Wellenende */
@@ -166,6 +182,7 @@ const FUNKTION: Partial<Record<Abschnitt['art'], { durchmesser: string; form: st
 export function eigenschaften(abschnitte: Abschnitt[], e: SpezEingabe): Eigenschaft[] {
   const k = kontur(abschnitte);
   if (!k.length) return [];
+  if (e.system === '22081') return nach22081(eigenschaften(abschnitte, { ...e, system: '2768', bemassung: 'kette', geo: 'keine' }), k, e);
   const kl = e.laenge;
   const T1q = `ISO 2768-1, Tab. 1 (${kl})`;
   const T2q = `ISO 2768-1, Tab. 2 (${kl})`;
@@ -381,7 +398,7 @@ function mitGeo(x: Eigenschaft, klasse: GeoKlasse): Eigenschaft {
   if (!x.geo) return x;
   if (klasse === 'keine') {
     if (x.art === 'richtung') return { ...x, geo: undefined };
-    return { ...x, tol: undefined, quelle: 'nicht begrenzt (nur ISO 2768-1, Unabhängigkeitsprinzip)' };
+    return { ...x, tol: undefined, unbegrenzt: true, quelle: 'nicht begrenzt (nur ISO 2768-1, Unabhängigkeitsprinzip)' };
   }
   const tol = allgemeinGeo(x.geo, x.geoLaenge ?? 0, klasse);
   const quelle = GEO_TABELLEN ? `ISO 2768-2 (${klasse})` : `ISO 2768-2 (${klasse}), Tabelle noch nicht hinterlegt`;
@@ -408,4 +425,78 @@ export function laengenKette(k: ReturnType<typeof kontur>, x1: number, x2: numbe
   const t = [x1, x2].map((x) => (x < EPS ? 0 : allgemeinLaenge(x, e.laenge)));
   if (t.some((x) => x === undefined)) return undefined;
   return { tol: t[0]! + t[1]!, text: x1 < EPS ? 'ein Maß ab linkem Ende' : 'Summe aus zwei Lagen ab linkem Ende' };
+}
+
+// ---------- ISO 22081 ----------
+
+/** Toleranz ± in mm der allgemeinen Größenmaßspezifikation für ein Nennmaß */
+export function allgemeinGroesse(nenn: number, g: Groessenmass, kl: LaengenKlasse): number | undefined {
+  if (g.art === 'fest') return g.t;
+  if (g.art === 'js') {
+    const it = grundtoleranz(g.grad, nenn);
+    return Number.isFinite(it) ? it / 2000 : undefined;
+  }
+  return allgemeinLaenge(nenn, kl);
+}
+
+export function groesseText(g: Groessenmass, kl: LaengenKlasse): string {
+  return g.art === 'fest' ? `±${ZAHL(g.t)}` : g.art === 'js' ? `js${g.grad}` : `nach ISO 2768-${kl}`;
+}
+
+/**
+ * Bedeutung der Eigenschaften unter ISO 22081: Größenmaßelemente (Zylinder, Nutbreiten, Bund- und Gesamtlänge) bekommen das
+ * allgemeine Größenmaß und sind nach Regel D1 von der allgemeinen geometrischen Spezifikation ausgenommen: Form und Lage der
+ * Zylinder sind damit nicht begrenzt. Alle übrigen Flächen (Schultern, Stirnflächen, Kegel, Radien, Fasen, Nutgründe) liegen
+ * in der Flächenprofilzone t zum Bezugssystem A–B, C. Bezugselemente sind nach Regel D3 ausgenommen.
+ */
+function nach22081(liste: Eigenschaft[], k: ReturnType<typeof kontur>, e: SpezEingabe): Eigenschaft[] {
+  const t = e.profil ?? 0;
+  const g = e.groesse ?? { art: 'tabelle' };
+  const bezug = e.lagerA && e.lagerB ? (e.bezugC ? 'A–B, C' : 'A–B') : 'Bezugssystem fehlt';
+  const QG = `ISO 22081, allgemeines Größenmaß ${groesseText(g, e.laenge)}`;
+  const QP = `ISO 22081, Flächenprofil ${ZAHL(t)} zu ${bezug}`;
+  const D1 = 'nicht begrenzt: Größenmaßelement, ISO 22081 Regel D1';
+  const groesse = (x: Eigenschaft): Eigenschaft => ({ ...x, tol: x.nenn !== undefined ? allgemeinGroesse(x.nenn, g, e.laenge) : undefined, quelle: QG, zone: undefined, tolLaenge: undefined });
+  const profil = (x: Eigenschaft, name = x.name): Eigenschaft => ({ ...x, name, tol: t, zone: true, einheit: x.einheit, tolLaenge: undefined, quelle: QP });
+  const offen = (x: Eigenschaft, quelle = D1): Eigenschaft => ({ ...x, tol: undefined, tolLaenge: undefined, unbegrenzt: true, quelle });
+  // Abschnitte, deren Länge ein Größenmaß ist: beide Stirnseiten zeigen nach außen (Bund, Wellenende bis Wellenende)
+  const aussen = new Set(
+    k.filter((s, i) => {
+      const v = k[i - 1];
+      const n = k[i + 1];
+      const links = !v || (v.abschnitt.art !== 'kegel' && v.dr < s.dl);
+      const rechts = !n || (n.abschnitt.art !== 'kegel' && n.dl < s.dr);
+      return s.abschnitt.art !== 'kegel' && links && rechts;
+    }).map((s) => s.abschnitt.id),
+  );
+  const out: Eigenschaft[] = [];
+  for (const x of liste) {
+    const id = x.id;
+    const aid = x.abschnittId;
+    const datum = aid !== undefined && (aid === e.lagerA || aid === e.lagerB);
+    if (id === 'gesamt:l') out.push(groesse(x));
+    else if (id === 'gesamt:lagerabstand') out.push(e.bezugC ? { ...x, tol: t, zone: undefined, quelle: `${QP}: je Stirnfläche ±${ZAHL(t / 2)}` } : offen(x, 'nicht begrenzt: ohne axialen Bezug C'));
+    else if (x.status === 'norm' || /:(b|t1|d2|m|profil)$/.test(id)) out.push(x.status === 'norm' || x.tol === undefined ? x : groesse(x));
+    else if (id.endsWith(':sym')) out.push(offen(x, 'nicht begrenzt: abgeleitetes Element, ISO 22081 gilt nur für integrale Geometrieelemente'));
+    else if (x.art === 'durchmesser') out.push(groesse(x));
+    else if (/:(rundheit|geradheit|rundlauf)$/.test(id)) out.push(offen(x, datum ? 'nicht begrenzt: Bezugselement, ISO 22081 Regel D3' : D1));
+    else if (/:schulter-(links|rechts)$/.test(id)) {
+      const c = e.bezugC && aid === e.bezugC.abschnittId && id.endsWith(e.bezugC.seite);
+      if (c) out.push({ ...x, name: 'Bezugselement C', art: 'lauf', nenn: undefined, einheit: 'mm', tol: undefined, tolLaenge: undefined, geo: 'planlauf', unbegrenzt: true, status: 'funktion', grund: 'Bezugselement C: braucht eine Einzelangabe (Planlauf zu A–B); die allgemeine Spezifikation gilt für Bezüge nicht (Regel D3)', quelle: 'nicht begrenzt: Bezugselement, ISO 22081 Regel D3' });
+      else out.push({ ...profil(x, 'Flächenprofil (Lage und Richtung)'), art: 'lauf', nenn: undefined, einheit: 'mm', geo: undefined });
+    } else if (/:l$/.test(id) && aid && x.element !== 'Passfedernut' && x.element !== 'Profilwelle') {
+      if (aussen.has(aid)) out.push({ ...groesse(x), name: 'Länge (Bundbreite)' });
+      // sonst: Lage der Stirnflächen über das Flächenprofil der Schultern
+    } else if (id.endsWith(':lage')) {
+      if (x.element === 'Rundnut' || x.element === 'Spitzkerbe') out.push(profil(x));
+      else out.push(offen(x, 'nicht begrenzt: Lage eines Größenmaßelements, ISO 22081 Regel D1'));
+    } else if (id.endsWith('-w')) continue; // Fasenwinkel: mit der Fase im Flächenprofil
+    else if (x.art === 'radius' || x.art === 'fase' || x.art === 'winkel' || /:(t|l)$/.test(id)) {
+      const p = profil(x);
+      if (x.art === 'radius' && x.hinweis && x.nenn !== undefined)
+        p.hinweis = `Der Nachweis rechnet mit r = ${ZAHL(x.nenn)} mm; das Flächenprofil lässt ${ZAHL(Math.max(x.nenn - t / 2, 0))} mm zu. Bei knapper Sicherheit den Radius einzeln tolerieren.`;
+      out.push(p);
+    } else out.push(x);
+  }
+  return out;
 }
