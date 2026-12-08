@@ -15,3 +15,4 @@ export * from './rwdr';
 export * from './verformung';
 export * from './profil';
 export * from './gps';
+export * from './realgestalt';
