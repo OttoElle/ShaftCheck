@@ -2,7 +2,7 @@
  * Gestaltung einer Welle: Abschnitte von links nach rechts, Skizze mit Mindestkontur und Kerbstellen.
  */
 import { useId, useState, type ReactNode } from 'react';
-import { KEGEL_STEIL, kegelUebergang, profilBereich, profilAuslaufLinks, profilBeginn, abschnittsLaengeAendern, kegelWinkel, normiereKegel, neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, aussenkanten, kanteText, kantenHinweise, faseVorschlag, type Kante, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
+import { KEGEL_STEIL, ohneNutVorschlag, kegelUebergang, profilBereich, profilAuslaufLinks, profilBeginn, abschnittsLaengeAendern, kegelWinkel, normiereKegel, neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, aussenkanten, kanteText, kantenHinweise, faseVorschlag, type Kante, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
 import { fmt, fmtS } from './format';
 import { Explain, Hilfe } from './help';
@@ -81,6 +81,12 @@ const ELEMENT_LABEL: Record<Element['kind'], string> = {
   rundnut: 'Rundnut',
   spitzkerbe: 'Spitzkerbe',
 };
+
+/** bearbeitetes Element: aus dem Vorschlag wird eine eigene Eingabe */
+function ohneVorschlagMarke(e: Element): Element {
+  if (e.kind !== 'passfeder' || !e.vorschlag) return e;
+  return { id: e.id, kind: e.kind, anzahl: e.anzahl, xRel: e.xRel, laenge: e.laenge };
+}
 
 function neuesElement(kind: Element['kind'], a: Abschnitt): Element {
   switch (kind) {
@@ -615,14 +621,16 @@ function AbschnittZeile(props: {
     if (art === 'gewinde') patch.gewinde = a.gewinde ?? { P: wellenmutterSteigung(a.d), laengsnut: true };
     if (art === 'dichtung') patch.rwdr = a.rwdr ?? neueRwdrEingabe(a.d);
     if (istAutoName(a.name)) patch.name = abschnittName(art, props.alle, a.id);
-    // Vorschlag je Art: Nabensitz mit Passfedernut, falls noch keine Verbindung angelegt ist
+    // Vorschlag je Art: Nabensitz mit Passfedernut, falls noch keine Verbindung angelegt ist; ein unbearbeiteter
+    // Vorschlag verschwindet wieder, wenn der Abschnitt kein Nabensitz mehr ist
     if (art === 'nabensitz' && !a.elemente.some((e) => e.kind === 'passfeder' || e.kind === 'keilwelle' || e.kind === 'pressverband') && a.l > 12)
-      patch.elemente = [...a.elemente, { id: uid(), kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(a.l - 10) }];
+      patch.elemente = [...a.elemente, { id: uid(), kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(a.l - 10), vorschlag: true }];
+    if (art !== 'nabensitz') patch.elemente = ohneNutVorschlag(a.elemente);
     set(patch);
   };
   const set = (patch: Partial<Abschnitt>) => props.onChange({ ...a, ...patch });
   const setU = (u: Uebergang) => set({ uebergang: u });
-  const setEl = (j: number, e: Element) => set({ elemente: a.elemente.map((x, k) => (k === j ? e : x)) });
+  const setEl = (j: number, e: Element) => set({ elemente: a.elemente.map((x, k) => (k === j ? ohneVorschlagMarke(e) : x)) });
   return (
     <div className={['entwurf-last abschnitt', props.duenn ? 'duenn' : '', zu ? 'zu' : ''].filter(Boolean).join(' ')}>
       <div className="entwurf-last-head">
@@ -755,6 +763,16 @@ function AbschnittZeile(props: {
           </Explain>
         </div>
       )}
+      {a.art === 'lagersitz' && !a.elemente.some((e) => e.kind === 'pressverband') && (
+        <div className="element-zeile">
+          <Checkbox
+            label="Innenring mit Übermaß (Kerbe wie Pressverband)"
+            checked={a.presssitz !== false}
+            onChange={(presssitz) => set({ presssitz })}
+            hint={<Hilfe was="Der Lagerinnenring sitzt fest auf der Welle (Passung k6, m6, n6)." woher="Bei umlaufender Last am Innenring, also bei fast jeder drehenden Welle. Abwählen bei Schiebesitz (g6, h6)." wofuer="An beiden Ringkanten entsteht eine Kerbe wie beim Pressverband (DIN 743-2); sie wird als Kerbstelle angeboten." />}
+          />
+        </div>
+      )}
       {a.art === 'dichtung' && (
         <RwdrPanel d={a.d} l={a.l} rwdr={a.rwdr} drehzahl={props.drehzahl} onChange={(rwdr) => set({ rwdr })} grunddaten={props.grunddaten} />
       )}
@@ -762,7 +780,7 @@ function AbschnittZeile(props: {
         <ElementZeile key={e.id} e={e} d={a.d} l={a.l} auslaufLinks={profilAuslaufLinks(props.x0, a.l, props.wellenLaenge)} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
       ))}
       <NochEinzugeben meldungen={props.hinweise} />
-      {!kegel && <ElementWahl onWahl={(kind) => set({ elemente: [...a.elemente, neuesElement(kind, a)] })} />}
+      {!kegel && <ElementWahl onWahl={(kind) => set({ elemente: [...(kind === 'pressverband' || kind === 'keilwelle' ? ohneNutVorschlag(a.elemente) : a.elemente), neuesElement(kind, a)] })} />}
       </>)}
     </div>
   );

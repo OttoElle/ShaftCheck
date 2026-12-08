@@ -43,9 +43,10 @@ function status(fehler: string | undefined, ok: boolean | undefined, offen: numb
 
 export function querschnittPruefstellen(p: Welle): Pruefstelle[] {
   return querschnittListe(p).map(({ q, w, kennung }) => {
-    const { result, fehler } = berechne(p, q);
+    const { result, fehler, unbelastet } = berechne(p, q);
     const offen = offeneStandards(p, q).reduce((a, b) => a + b, 0);
     const basis = { modul: 'nachweis' as const, kennung, name: w.name, offeneStandards: offen };
+    if (unbelastet) return { ...basis, status: 'unbelastet' as const, fehler: 'unbelastet, kein Nachweis nötig' };
     if (!result || fehler) return { ...basis, status: 'unvollstaendig' as const, fehler: fehler ?? 'unvollständig' };
     // rechnerisch erfüllt, aber außerhalb von DIN 743: kein grünes Licht
     const st = status(undefined, result.ok, offen);
@@ -120,7 +121,7 @@ export function pruefstellen(p: Welle): Pruefstelle[] {
 
 /** Zusammenfassung mehrerer Prüfstellen: schlechtester Status und höchste Auslastung */
 export function zusammenfassung(liste: Pruefstelle[]): { n: number; status?: PruefStatus; anzahl: number; auslastung?: number; massgebend?: Pruefstelle } {
-  const rang: PruefStatus[] = ['unvollstaendig', 'nicht', 'nichtAbgedeckt', 'standard', 'erfuellt'];
+  const rang: PruefStatus[] = ['unvollstaendig', 'nicht', 'nichtAbgedeckt', 'standard', 'erfuellt', 'unbelastet'];
   const st = rang.find((s) => liste.some((x) => x.status === s));
   const mitWert = liste.filter((x) => x.auslastung !== undefined && Number.isFinite(x.auslastung));
   const werte = mitWert.map((x) => x.auslastung!);

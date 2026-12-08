@@ -14,7 +14,7 @@ import { berechne, deffWirksam, ermuedung, kerbstellenStatus, querschnittAusKerb
 import { SCHRITTE, SectionWizard } from './SectionEditor';
 import { Hinweise, Checkbox, Field, HerkunftWahl, NumberField, SelectField, StandardLeiste, PruefStatusKopf, Uebernommen } from './ui';
 import { querschnittPruefstellen, type Pruefstelle } from './pruefstellen';
-import { Hinzufuegen } from './liste';
+import { Hinzufuegen, ListenWerkzeug } from './liste';
 import { href } from './navigation';
 import { WellenWerkstoffTabelle } from './werkstoffWahl';
 import { Bereiche, Kopf } from './bereiche';
@@ -51,7 +51,7 @@ export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
   const hilfeDeff = (
     <Hilfe
       was="Durchmesser, mit dem das Rohteil wärmebehandelt (vergütet, gehärtet) wurde."
-      woher="Ohne genauere Kenntnis der größte Durchmesser der Welle; mit Gestaltung wird er von dort übernommen."
+      woher="Rohteil bei der Wärmebehandlung, bei Ritzelwellen mindestens der Kopfkreis. Ohne genauere Kenntnis der größte Durchmesser der Gestaltung (dort ist ein Ritzel meist nur als Teilkreis eingetragen)."
       wofuer={<>Große Querschnitte härten schlechter durch: K<sub>1</sub> = {fmt(K1(deff, w.group, 'B'))} (σ<sub>B</sub>) und {fmt(K1(deff, w.group, 'S'))} (σ<sub>S</sub>) mindern die Festigkeit.</>}
     />
   );
@@ -137,7 +137,7 @@ export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
               unit="mm"
               value={p.deff}
               min={0}
-              onChange={(deff) => set({ deff })}
+              onChange={(deff) => set({ deff, deffQuelle: 'eigen' })}
               standard={std('deff', p.deff)}
               hint={hilfeDeff}
             />
@@ -397,16 +397,13 @@ function QuerschnittKarte(props: {
               <Icon name="oeffnen" /> Öffnen
             </button>
           )}
+          <ListenWerkzeug was="Querschnitt" i={0} n={1} onDuplizieren={props.onDuplicate} onLoeschen={props.onRemove} />
         </div>
       </div>
 
       {ansicht === 'uebersicht' && (
         <div className="fold-body">
           <Uebersicht p={p} q={q} />
-          <div className="fold-actions">
-            <button onClick={props.onDuplicate}><Icon name="copy" /> Kopieren</button>
-            <button className="danger" onClick={props.onRemove}><Icon name="trash" /> Löschen</button>
-          </div>
         </div>
       )}
       {ansicht === 'bearbeiten' && (

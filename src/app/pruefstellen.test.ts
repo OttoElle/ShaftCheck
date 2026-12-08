@@ -39,3 +39,16 @@ describe('nicht abgedeckt', () => {
     expect(ps.status).toBe('nichtAbgedeckt');
   });
 });
+
+describe('unbelastete Querschnitte', () => {
+  it('ohne Moment und Kraft aus dem Entwurf: „unbelastet“ statt „unvollständig“', async () => {
+    const { querschnittPruefstellen } = await import('./pruefstellen');
+    const p = beispielWelle();
+    const q = { ...p.querschnitte[0], geoQuelle: 'eigen' as const, kerbstelle: undefined, x: 0 };
+    const ps = querschnittPruefstellen({ ...p, querschnitte: [q] })[0];
+    expect(ps.status).toBe('unbelastet');
+    // eigene Lasten, die fehlen, bleiben unvollständig
+    const leer = { ...q, lastQuelle: 'eigen' as const, lasten: { ...q.lasten, Mb: { ...q.lasten.Mb, verlauf: 'keine' as const }, Mt: { ...q.lasten.Mt, verlauf: 'keine' as const }, F: { ...q.lasten.F, verlauf: 'keine' as const } } };
+    expect(querschnittPruefstellen({ ...p, querschnitte: [leer] })[0].status).toBe('unvollstaendig');
+  });
+});

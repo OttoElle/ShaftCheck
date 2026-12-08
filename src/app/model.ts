@@ -956,13 +956,17 @@ export function kollektivFehler(p: Welle): string | undefined {
 }
 
 /** Berechnet einen Querschnitt; liefert bei ungültigen Eingaben eine Fehlermeldung */
-export function berechne(p: Welle, q: Querschnitt): { result?: CrossSectionResult; fehler?: string } {
+export const UNBELASTET_TEXT = 'An dieser Stelle wirken laut Entwurf weder Momente noch Längskräfte. Ein Festigkeitsnachweis ist hier nicht nötig.';
+
+export function berechne(p: Welle, q: Querschnitt): { result?: CrossSectionResult; fehler?: string; unbelastet?: boolean } {
   const qw = wirksam(p, q);
   const f = geoFehler(p, q) ?? pruefeEingaben(p, qw) ?? lastFehler(p, qw) ?? betriebFehler(p);
   if (f) return { fehler: f };
   try {
     const result = berechneQuerschnitt(rechenEingabe(p, q));
     if (!Number.isFinite(result.SF) && !Number.isFinite(result.SD)) {
+      // Lasten aus dem Entwurf, aber hier ohne Moment und Kraft (z. B. Wellenende außerhalb der Lager): nichts nachzuweisen
+      if (q.lastQuelle === 'entwurf' && p.entwurf) return { result, fehler: UNBELASTET_TEXT, unbelastet: true };
       return { result, fehler: 'Es sind noch keine Belastungen eingegeben.' };
     }
     return { result };

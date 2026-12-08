@@ -90,7 +90,8 @@ export function ringnut(e: { m: number; t: number; r: number; norm?: 'regel' | '
 /** Element innerhalb eines Abschnitts; xRel ist der Abstand vom linken Abschnittsrand */
 /** Element eines Abschnitts (Nut, Bohrung, Nabe …); `id` bleibt beim Verschieben und Löschen anderer Elemente gleich */
 export type Element = { id: string } & (
-  | { kind: 'passfeder'; anzahl: 1 | 2; xRel: number; laenge: number }
+  /** vorschlag: beim Wechsel zum Nabensitz automatisch angelegt und noch nicht bearbeitet */
+  | { kind: 'passfeder'; anzahl: 1 | 2; xRel: number; laenge: number; vorschlag?: true }
   /** Pressverband: Nabe (oder Lagerring) mit Übermaß von xRel über die Länge; beide Nabenkanten sind Kerbstellen */
   | { kind: 'pressverband'; xRel: number; laenge: number }
   /** umlaufende Rundnut mit Tiefe t und Radius r im Nutgrund */
@@ -120,6 +121,8 @@ export interface Abschnitt {
   uebergang: Uebergang;
   /** nur bei art 'lagersitz': Lagerstelle A oder B (fehlt = nach Lage im Entwurf bzw. Reihenfolge) */
   lagerstelle?: 'A' | 'B';
+  /** nur bei art 'lagersitz': Innenring mit Übermaß, Kerbe wie Pressverband an beiden Ringkanten (fehlt = ja) */
+  presssitz?: boolean;
   /** gemittelte Rautiefe Rz in µm laut Zeichnung (fehlt = übliche Rauheit nach Art des Abschnitts) */
   Rz?: number;
   /** nur bei art 'gewinde' */
@@ -342,6 +345,11 @@ export function normiereKegel(abschnitte: Abschnitt[]): Abschnitt[] {
   return geaendert ? out : abschnitte;
 }
 
+/** Elemente ohne die automatisch vorgeschlagene, unbearbeitete Passfedernut */
+export function ohneNutVorschlag(elemente: Element[]): Element[] {
+  return elemente.filter((e) => !(e.kind === 'passfeder' && e.vorschlag));
+}
+
 /** größter Durchmesser, Vorschlag für deff */
 export function groessterDurchmesser(abschnitte: Abschnitt[]): number {
   return Math.max(0, ...abschnitte.map((a) => a.d));
@@ -376,6 +384,11 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
 
   k.forEach((s, i) => {
     const a = s.abschnitt;
+    // Wälzlager-Innenring mit Übermaß: Kerbe wie ein Pressverband über den ganzen Sitz (außer es ist schon einer angelegt)
+    if (a.art === 'lagersitz' && a.presssitz !== false && !a.elemente.some((e) => e.kind === 'pressverband')) {
+      out.push({ id: `${a.id}:lager:links`, name: `${a.name}: Innenring, linke Kante`, abschnittId: a.id, x: s.x0, bereich: [s.x0, s.x1], d: a.d, notch: { kind: 'pressverband' } });
+      out.push({ id: `${a.id}:lager:rechts`, name: `${a.name}: Innenring, rechte Kante`, abschnittId: a.id, x: s.x1, bereich: [s.x0, s.x1], d: a.d, notch: { kind: 'pressverband' } });
+    }
     for (const e of a.elemente) {
       const id = e.id;
       if (e.kind === 'passfeder') {
@@ -420,9 +433,12 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
       const P = a.gewinde?.P ?? wellenmutterSteigung(a.d);
       const d3 = kerndurchmesser(a.d, P);
       const grenze = 'Gewinde: DIN 743 enthält keine Kerbwirkungszahlen für Gewinde; ersatzweise als Rundnut im Kerndurchmesser gerechnet.';
-      out.push({ id: `${a.id}:gewinde`, name: `${a.name}: Gewindegrund M${fmtZ(a.d)}×${fmtZ(P)}`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: d3, notch: { kind: 'rundnut', D: a.d, r: gewindegrundRadius(P) }, grenze });
+      // bei gleichem Moment (oder ohne Verlauf) am Gewindeauslauf zur Wellenmitte hin, nicht am Wellenende
+      const auslaufLinks = profilAuslaufLinks(s.x0, a.l, laenge);
+      const xg = mb ? ungunst(s.x0, s.x1, !auslaufLinks) : auslaufLinks ? s.x0 : s.x1;
+      out.push({ id: `${a.id}:gewinde`, name: `${a.name}: Gewindegrund M${fmtZ(a.d)}×${fmtZ(P)}`, abschnittId: a.id, x: xg, bereich: [s.x0, s.x1], d: d3, notch: { kind: 'rundnut', D: a.d, r: gewindegrundRadius(P) }, grenze });
       if (a.gewinde?.laengsnut) {
-        out.push({ id: `${a.id}:sicherungsnut`, name: `${a.name}: Längsnut Sicherungsblech`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: d3, notch: { kind: 'passfeder', anzahl: 1 }, grenze: 'Längsnut im Gewinde: DIN 743 deckt sie nicht ab; ersatzweise als Passfedernut im Kerndurchmesser gerechnet.' });
+        out.push({ id: `${a.id}:sicherungsnut`, name: `${a.name}: Längsnut Sicherungsblech`, abschnittId: a.id, x: xg, bereich: [s.x0, s.x1], d: d3, notch: { kind: 'passfeder', anzahl: 1 }, grenze: 'Längsnut im Gewinde: DIN 743 deckt sie nicht ab; ersatzweise als Passfedernut im Kerndurchmesser gerechnet.' });
       }
     }
     if (a.art === 'kegel' && i > 0 && i < k.length - 1 && s.dl !== s.dr && kegelWinkel(s.dl, s.dr, a.l) > KEGEL_STEIL) {

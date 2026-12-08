@@ -112,7 +112,7 @@ export function SicherheitsUebersicht(props: { p: Welle; onOeffnen: (qid: string
   const z = zusammenfassung(stellen);
   const zeilen = liste.map(({ q, w, kennung }, i) => {
     // unvollständige Querschnitte ohne Werte (sonst stünden dort Zwischenergebnisse, z. B. ∞ ohne Last)
-    const result = stellen[i].status === 'unvollstaendig' ? undefined : berechne(p, q).result;
+    const result = stellen[i].status === 'unvollstaendig' || stellen[i].status === 'unbelastet' ? undefined : berechne(p, q).result;
     return { q, w, kennung, ps: stellen[i], r: result, e: result ? ermuedung(result) : undefined };
   });
   const mitSA = zeilen.some((x) => x.r?.SA !== undefined);

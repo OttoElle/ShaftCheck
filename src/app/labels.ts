@@ -70,7 +70,7 @@ export const VERLAEUFE: { v: Verlauf; label: string; hilfe: string }[] = [
 ];
 
 /** Status einer Prüfstelle, in allen Modulen gleich */
-export type PruefStatus = 'unvollstaendig' | 'nicht' | 'nichtAbgedeckt' | 'standard' | 'erfuellt';
+export type PruefStatus = 'unvollstaendig' | 'nicht' | 'nichtAbgedeckt' | 'standard' | 'erfuellt' | 'unbelastet';
 
 export const STATUS_TEXT: Record<PruefStatus, string> = {
   unvollstaendig: 'unvollständig',
@@ -78,4 +78,5 @@ export const STATUS_TEXT: Record<PruefStatus, string> = {
   nichtAbgedeckt: 'nicht abgedeckt',
   standard: 'Standardwerte offen',
   erfuellt: 'erfüllt',
+  unbelastet: 'unbelastet',
 };

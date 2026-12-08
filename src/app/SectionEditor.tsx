@@ -23,8 +23,8 @@ export const SCHRITTE = ['Geometrie und Kerbe', 'Oberfläche', 'Belastung', 'Erg
 export function schrittStatus(p: Welle, q: Querschnitt): boolean[] {
   const geo = geoFehler(p, q) === undefined && pruefeEingaben(p, wirksam(p, q)) === undefined;
   const ofl = q.oberflaeche.Rz > 0;
-  const { result, fehler } = berechne(p, q);
-  const last = !!result && !fehler;
+  const { result, fehler, unbelastet } = berechne(p, q);
+  const last = !!result && (!fehler || !!unbelastet);
   const weiter = q.fortschritt ?? -1;
   return [geo && weiter >= 0, ofl && weiter >= 1, last && weiter >= 2, weiter >= 3 && geo && ofl && last];
 }
@@ -73,7 +73,7 @@ export function SectionWizard(props: {
   const offenFelder = offeneStandardFelder(p, q);
   const offen = offenFelder.map((f) => f.length);
   const offenSumme = offen.reduce((a, b) => a + b, 0);
-  const { result, fehler } = berechne(p, q);
+  const { result, fehler, unbelastet } = berechne(p, q);
   const fertig = status.filter(Boolean).length;
   // wirksame Werte (Geometrie aus der Gestaltung, Lasten aus dem Entwurf) für die Anzeige
   const qw = wirksam(p, q);
@@ -139,6 +139,8 @@ export function SectionWizard(props: {
                 }
               />
             </>
+          ) : unbelastet ? (
+            <Hinweise liste={[fehler!]} />
           ) : (
             <NochEinzugeben meldungen={[fehler]} />
           ))}
@@ -159,7 +161,7 @@ export function SectionWizard(props: {
           ) : (
             <button
               className="primary"
-              disabled={!result || !!fehler}
+              disabled={!result || (!!fehler && !unbelastet)}
               onClick={() => {
                 props.onChange({ ...q, fortschritt: 3 });
                 props.onConfirm();

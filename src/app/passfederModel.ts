@@ -28,6 +28,7 @@ import {
   type ProfilEingabe,
   type ProfilErgebnis,
   PASSFEDER_LAENGEN,
+  ohneNutVorschlag,
   passfeder,
   passfederFuer,
   stuetzfaktoren,
@@ -695,7 +696,8 @@ export function inGestaltung(p: Welle, v: Verbindung): { patch?: Partial<Welle>;
   } else {
     // Pressverband und Profil beginnen am Abschnittsrand, die Passfeder sitzt mittig
     neuesEl = elementFuer(v, laenge, v.art === 'passfeder' ? Math.max(0, (abschnitt.l - laenge) / 2) : links ? abschnitt.l - laenge : 0);
-    elemente = [...abschnitt.elemente, neuesEl];
+    // ein Pressverband oder Profil ersetzt die beim Nabensitz vorgeschlagene Passfedernut
+    elemente = [...(v.art === 'passfeder' ? abschnitt.elemente : ohneNutVorschlag(abschnitt.elemente)), neuesEl];
   }
   const gestaltung = { ...g, abschnitte: g.abschnitte.map((x) => (x.id === abschnitt.id ? { ...x, elemente } : x)) };
   const neu: Verbindung = { ...v, elementId: neuesEl.id, d: abschnitt.d, l: laenge, nabenlaenge: v.nabenlaenge > 0 ? v.nabenlaenge : abschnitt.l };
