@@ -785,6 +785,13 @@ h3.klappbar:hover { color: var(--accent); }
 .spez-tabelle td.spez-aktionen .icon-btn { padding: 0.15rem 0.3rem; margin-left: 0.15rem; }
 .spez-eingabe { display: inline-flex; gap: 0.3rem; align-items: center; justify-content: flex-end; }
 .spez-eingabe input { width: 7rem; font-family: var(--mono); }
+.real-vergleich { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin: 0.4rem 0 0.8rem; }
+.real-querschnitt { margin: 0; }
+.real-querschnitt figcaption { font-size: 0.8rem; font-weight: 600; margin-bottom: 0.2rem; }
+.real-querschnitt svg { max-width: 260px; display: block; }
+.real-werte { display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.6rem; margin: 0.3rem 0 0; font-size: 0.78rem; }
+.real-werte dt { color: var(--muted); }
+.real-werte dd { margin: 0; font-family: var(--mono); }
 .spez-leiste { display: flex; gap: 0.8rem; align-items: center; justify-content: space-between; padding: 0.45rem 0.7rem; margin-bottom: 0.6rem; background: #fff4d6; border: 1px solid #ecd28a; border-radius: 3px; font-size: 0.85rem; }
 
 /* Hinzufügen unter den Querschnitten deutlich vom „Weiter“ der letzten Karte trennen */

@@ -7,6 +7,7 @@ import { GEO_TABELLEN, kontur, LAENGEN_KLASSE_NAME, winkelText, type Abschnitt, 
 import { Bereiche, Kopf } from './bereiche';
 import { Ergebnis } from './ergebnis';
 import { Icon } from './Icons';
+import { RealgestaltAnsicht } from './RealgestaltView';
 import { fmt } from './format';
 import { Explain, Hilfe } from './help';
 import type { Welle } from './model';
@@ -559,6 +560,18 @@ export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<
             </div>
           )}
           <EigenschaftenTabelle p={p} d={d} geo={s.geo} filter={filterFn} aktionen={aktionen} />
+
+          <Kopf
+            titel="Ideal und real"
+            info={
+              <Hilfe
+                was="Eine mögliche reale Welle, die jede Angabe gerade noch einhält. So wird sichtbar, was eine Angabe tatsächlich begrenzt und was nicht: Ein Durchmessermaß allein prüft nur das Zweipunktmaß, ein Gleichdick mit großer Rundheitsabweichung besteht diese Prüfung."
+                woher="Modell: örtliches Zweipunktmaß kegelig zwischen den Grenzmaßen, Querschnitt als Gleichdick mit drei Bögen, Achse gebogen und versetzt. Grenzen: Hülle Ⓔ (ISO 14405-1), Zylinderform bzw. Rundheit, Rund- oder Gesamtrundlauf (ISO 1101). Nicht begrenzte Abweichungen zeigt ein Beispielwert von 1,5 × Maßtoleranz."
+                wofuer="Prüfen, ob die Zeichnung die Funktion sichert: Lagersitz, Pressverband und Dichtung brauchen begrenzte Form und Lage."
+              />
+            }
+          />
+          <RealgestaltAnsicht p={p} d={d} auswahl={auswahl} onWahl={setAuswahl} />
 
           <Kopf titel="Ergebnis" />
           <Ergebnis kriterien={pruef.kriterien} hinweise={[...pruef.widersprueche.map((text) => ({ art: 'warn' as const, text })), ...spezifikationHinweise(p, d, s)]} />

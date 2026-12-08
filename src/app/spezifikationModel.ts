@@ -3,7 +3,7 @@
  * Abweichung, die ohne Einzelangabe zulässig ist (Toleranzlandkarte). Die Geometrie kommt aus der Gestaltung, die
  * Lagerstellen aus Lagersitzen und Entwurf.
  */
-import { eigenschaften, groesseText, kontur, type Eigenschaft, type GeoKlasse, type Groessenmass, type LaengenKlasse } from '../core';
+import { eigenschaften, groesseText, kontur, type Eigenschaft, type GeoKlasse, type Groessenmass, type LaengenKlasse, type MantelSpez, type Abschnitt } from '../core';
 import { pruefung, type Kriterium } from './kriterien';
 import { lagersitz } from './lagerModel';
 import { liesAngabe, vorschlaege, type Angabe, type Vorschlag } from './spezifikationVorschlaege';
@@ -197,3 +197,45 @@ export function spezifikationPruefung(p: Welle, d: SpezifikationsDaten): { krite
   if (vorschl.length) kriterien.push(pruefung('Vorschläge geprüft', true, `${vorschl.length} Vorschläge noch nicht bestätigt`, true));
   return { kriterien, widersprueche: w };
 }
+
+/** Spezifikation eines zylindrischen Mantels für die Realgestalt, mit den Angaben als Text */
+export interface MantelAngaben {
+  spez: MantelSpez;
+  groesse: string;
+  form?: string;
+  lauf?: string;
+}
+
+export function mantelAngaben(d: SpezifikationsDaten, a: Abschnitt, huelle?: boolean): MantelAngaben | undefined {
+  if (a.art === 'kegel') return undefined;
+  const get = (s: string) => d.eigenschaften.find((x) => x.id === `${a.id}:${s}`);
+  const dm = get('d');
+  if (!dm) return undefined;
+  const ab = dm.angabe?.abmasse;
+  const es = ab ? ab[0] : (dm.tol ?? 0);
+  const ei = ab ? ab[1] : -(dm.tol ?? 0);
+  const mitE = huelle ?? !!dm.angabe?.text.includes('Ⓔ');
+  const fx = get('rundheit');
+  const lx = get('rundlauf');
+  const tWert = (x?: SpezEigenschaft) => (x?.angabe && !x.angabe.fehler ? x.angabe.tol : x?.status === 'allgemein' && !x.unbegrenzt ? x.tol : undefined);
+  const ft = tWert(fx);
+  const lt = tWert(lx);
+  const zyl = fx?.angabe ? fx.angabe.text.startsWith('⌭') : false;
+  const gesamt = lx?.angabe ? lx.angabe.text.startsWith('⌰') : false;
+  const feld = dm.angabe && !dm.angabe.fehler ? dm.angabe.text.replace(/\s*Ⓔ/, '').replace(/\s*\(.*\)$/, '') : `±${fmtZahl(dm.tol ?? 0)}`;
+  return {
+    spez: {
+      d: a.d,
+      es,
+      ei,
+      huelle: mitE,
+      form: ft !== undefined ? { t: ft, art: zyl ? 'zylinder' : 'rund' } : undefined,
+      lauf: lt !== undefined ? { t: lt, art: gesamt ? 'gesamt' : 'rund' } : undefined,
+    },
+    groesse: `Ø${fmtZahl(a.d)} ${feld}${mitE ? ' Ⓔ' : ''}`,
+    form: ft !== undefined ? (fx?.angabe?.text ?? `${zyl ? '⌭' : '○'} ${fmtZahl(ft)}`) : undefined,
+    lauf: lt !== undefined ? (lx?.angabe?.text ?? `↗ ${fmtZahl(lt)} A–B`) : undefined,
+  };
+}
+
+const fmtZahl = (x: number) => x.toLocaleString('de-DE', { maximumFractionDigits: 3 });
