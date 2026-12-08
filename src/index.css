@@ -767,3 +767,14 @@ h3.klappbar:hover { color: var(--accent); }
 .cad-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.3rem 0 0.8rem; }
 .cad-leiste .hinweis-klein { font-size: 0.82rem; color: var(--muted); }
 .cad-leiste .badge.fail { max-width: 32rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Modul Spezifikation */
+.spez-legende { display: inline-block; width: 0.9em; height: 0.9em; border: 1px solid var(--border-strong); vertical-align: -0.1em; margin-right: 0.15rem; }
+.spez-filter { margin: 0.5rem 0 0.6rem; }
+.spez-tabelle tr.spez-gruppe td { background: var(--surface-2); font-weight: 600; font-size: 0.83rem; }
+.spez-tabelle td .hint { margin: 0.1rem 0 0; font-size: 0.75rem; }
+.spez-tabelle td.num .hint { white-space: normal; }
+.spez-status { display: inline-block; padding: 0.05rem 0.45rem; border-radius: 2px; font-family: var(--mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; }
+.spez-status.funktion { background: #fbe3cf; color: #b4400a; }
+.spez-status.norm { background: var(--accent-soft); color: var(--accent); }
+.spez-status.allgemein { background: var(--surface-2); color: var(--muted); }

@@ -1,0 +1,379 @@
+/**
+ * Modul Spezifikation (Etappe 1): Allgemeintoleranz, Bemaßung und Bezüge wählen; die Toleranzlandkarte zeigt für jede
+ * Eigenschaft der Welle, ob sie eine Einzelangabe braucht oder welche Abweichung die Allgemeintoleranz zulässt.
+ */
+import { useState, type ReactNode } from 'react';
+import { GEO_TABELLEN, kontur, LAENGEN_KLASSE_NAME, winkelText, type Abschnitt, type Eigenschaft, type GeoKlasse, type LaengenKlasse, type SpezStatus } from '../core';
+import { Bereiche, Kopf } from './bereiche';
+import { fmt } from './format';
+import { Explain, Hilfe } from './help';
+import type { Welle } from './model';
+import { href } from './navigation';
+import { allgemeinText, spezifikationsDaten, spezifikationZahlen, type SpezifikationEinstellungen, type SpezifikationsDaten } from './spezifikationModel';
+import { markierer } from './standard';
+import { Hinweise, SelectField, StandardLeiste, Uebernommen, type Hinweis } from './ui';
+import { Mittellinie, WellenKontur } from './wellenZeichnung';
+
+export const STATUS_NAME: Record<SpezStatus, string> = { funktion: 'einzeln angeben', norm: 'eigene Norm', allgemein: 'allgemein' };
+const STATUS_FUELLUNG: Record<SpezStatus, string> = { funktion: '#fbe3cf', norm: 'var(--accent-soft)', allgemein: 'var(--surface-2)' };
+const STATUS_TEXT: Record<SpezStatus, string> = { funktion: '#b4400a', norm: 'var(--accent)', allgemein: 'var(--muted)' };
+const RANG: Record<SpezStatus, number> = { allgemein: 0, norm: 1, funktion: 2 };
+
+/** Zulässige Abweichung als Text */
+export function zulaessigText(x: Eigenschaft, geo: GeoKlasse): string {
+  if (x.tol !== undefined) {
+    if (x.einheit === '°') return `${winkelText(x.tol)}${x.tolLaenge !== undefined ? ` (≙ ${fmt(x.tolLaenge, 3)} mm)` : ''}`;
+    return x.geo ? `${fmt(x.tol, 3)} mm` : `±${fmt(x.tol, 3)} mm`;
+  }
+  if (x.geo) return geo === 'keine' ? 'nicht begrenzt' : GEO_TABELLEN ? 'nicht begrenzt' : `nach ISO 2768-${geo}`;
+  if (x.status !== 'allgemein') return 'nach Norm, siehe Quelle';
+  if (x.nenn !== undefined && x.nenn < 0.5) return 'unter 0,5 mm: einzeln angeben';
+  return '–';
+}
+
+function nennText(x: Eigenschaft): string {
+  if (x.nenn === undefined) return '';
+  if (x.einheit === '°') return `${fmt(x.nenn, 1)}°`;
+  return x.art === 'durchmesser' ? `Ø${fmt(x.nenn, 2)}` : fmt(x.nenn, 2);
+}
+
+/** Status eines Abschnitts: der höchste seiner Eigenschaften */
+function abschnittStatus(liste: Eigenschaft[], id: string): SpezStatus {
+  return liste.filter((x) => x.abschnittId === id).reduce<SpezStatus>((s, x) => (RANG[x.status] > RANG[s] ? x.status : s), 'allgemein');
+}
+
+const VB = 900;
+const RAND = 40;
+
+/** Toleranzlandkarte: Welle eingefärbt nach Status, Durchmesser mit Allgemeintoleranz, Bezüge A, B, C */
+export function Toleranzlandkarte(props: { p: Welle; d: SpezifikationsDaten; auswahl?: string; onWahl?: (id?: string) => void }) {
+  const { p, d } = props;
+  const g = p.gestaltung;
+  if (!g) return null;
+  const k = kontur(g.abschnitte);
+  if (!k.length) return null;
+  const L = k[k.length - 1].x1;
+  const dmax = Math.max(...k.map((s) => Math.max(s.dl, s.dr)));
+  const s = Math.min((VB - 2 * RAND) / L, 110 / dmax);
+  const x0 = (VB - L * s) / 2;
+  const X = (x: number) => x0 + x * s;
+  // Beschriftungen über der Welle, in Ebenen gestaffelt, damit sie sich nicht überdecken
+  const EBENE = 15;
+  const ebenen: number[] = [];
+  const labels = k.map((st) => {
+    const a = st.abschnitt;
+    const dx = d.eigenschaften.find((x) => x.id === `${a.id}:d`);
+    const text = a.art === 'kegel' ? 'Kegel' : a.art === 'gewinde' ? `M${fmt(a.d)}` : `Ø${fmt(a.d)}${dx?.tol !== undefined ? ` ±${fmt(dx.tol)}` : ''}`;
+    const xm = X((st.x0 + st.x1) / 2);
+    const w = text.length * 6.4 + 6;
+    let e = 0;
+    while (ebenen[e] !== undefined && ebenen[e] > xm - w / 2) e++;
+    ebenen[e] = xm + w / 2;
+    return { a, text, xm, e, status: dx?.status ?? abschnittStatus(d.eigenschaften, a.id) };
+  });
+  const nEbenen = Math.max(1, ebenen.length);
+  const yM = 18 + nEbenen * EBENE + 14 + (dmax / 2) * s;
+  const yU = yM + (dmax / 2) * s;
+  const hoehe = yU + 58;
+  // Füllung nach dem Mantel (Durchmesser); Schultern und Elemente zeigen ihren Status eigens
+  const status = (a: Abschnitt) => d.eigenschaften.find((x) => x.id === `${a.id}:d`)?.status ?? abschnittStatus(d.eigenschaften, a.id);
+  const schultern = d.eigenschaften.filter((x) => x.status === 'funktion' && /:schulter-(links|rechts)$/.test(x.id));
+  const bezug = (x: number, y: number, name: string) => (
+    <g key={name}>
+      <path d={`M${x - 6} ${y} h12 l-6 -8 z`} fill="var(--text)" />
+      <line x1={x} x2={x} y1={y} y2={y + 12} stroke="var(--text)" strokeWidth={1} />
+      <rect x={x - 9} y={y + 12} width={18} height={18} fill="var(--surface)" stroke="var(--text)" strokeWidth={1} />
+      <text x={x} y={y + 25.5} textAnchor="middle" className="verlauf-name">
+        {name}
+      </text>
+    </g>
+  );
+  const sitz = (l: SpezifikationsDaten['lagerA']) => l && X((l.x0 + l.x1) / 2);
+  return (
+    <figure className="verlaeufe spez-karte">
+      <svg className="chart" viewBox={`0 0 ${VB} ${hoehe}`} role="img" aria-label="Toleranzlandkarte der Welle">
+        <WellenKontur k={k} X={X} yM={yM} s={s} strich={1.2} fuellung={(a) => STATUS_FUELLUNG[status(a)]} />
+        <Mittellinie x1={X(0) - 8} x2={X(L) + 8} y={yM} />
+        {k.map((st) => {
+          const aktiv = props.auswahl === st.abschnitt.id;
+          const r = Math.max(st.dl, st.dr) / 2;
+          return (
+            <rect
+              key={st.abschnitt.id}
+              x={X(st.x0)}
+              y={yM - r * s}
+              width={(st.x1 - st.x0) * s}
+              height={2 * r * s}
+              fill="transparent"
+              stroke={aktiv ? 'var(--accent)' : 'none'}
+              strokeWidth={2}
+              style={{ cursor: 'pointer' }}
+              onClick={() => props.onWahl?.(aktiv ? undefined : st.abschnitt.id)}
+            >
+              <title>{`${st.abschnitt.name}: ${STATUS_NAME[status(st.abschnitt)]}`}</title>
+            </rect>
+          );
+        })}
+        {schultern.map((x) => {
+          const st = k.find((y) => y.abschnitt.id === x.abschnittId);
+          if (!st) return null;
+          const links = x.id.endsWith('links');
+          const xs = X(links ? st.x0 : st.x1);
+          const nb = k[k.indexOf(st) + (links ? -1 : 1)];
+          const r0 = ((links ? nb?.dr : nb?.dl) ?? 0) / 2;
+          const r1 = st.abschnitt.d / 2;
+          return (
+            <g key={x.id} stroke={STATUS_TEXT.funktion} strokeWidth={3}>
+              <title>{`${st.abschnitt.name}, ${x.element}: ${x.grund ?? ''}`}</title>
+              <line x1={xs} x2={xs} y1={yM - r0 * s} y2={yM - r1 * s} />
+              <line x1={xs} x2={xs} y1={yM + r0 * s} y2={yM + r1 * s} />
+            </g>
+          );
+        })}
+        {labels.map((l) => {
+          const y = yM - (dmax / 2) * s - 10 - l.e * EBENE;
+          const st = k.find((x) => x.abschnitt.id === l.a.id)!;
+          const yK = yM - (Math.max(st.dl, st.dr) / 2) * s;
+          return (
+            <g key={l.a.id} style={{ cursor: 'pointer' }} onClick={() => props.onWahl?.(props.auswahl === l.a.id ? undefined : l.a.id)}>
+              <line x1={l.xm} x2={l.xm} y1={y + 3} y2={yK - 2} stroke="var(--border-strong)" strokeWidth={0.7} />
+              <text x={l.xm} y={y} textAnchor="middle" className="verlauf-name" fill={STATUS_TEXT[l.status]} style={{ fontWeight: props.auswahl === l.a.id ? 700 : undefined }}>
+                {l.text}
+              </text>
+            </g>
+          );
+        })}
+        {d.lagerA && d.lagerB && (
+          <>
+            {bezug(sitz(d.lagerA)!, yU + 10, 'A')}
+            {bezug(sitz(d.lagerB)!, yU + 10, 'B')}
+          </>
+        )}
+        {d.bezugC && (() => {
+          // Bezugsdreieck an der Schulterfläche (untere Hälfte), Rahmen zur Seite des Bundes versetzt
+          const x = X(d.bezugC.x);
+          const st = k.find((y) => y.abschnitt.id === d.bezugC!.abschnittId)!;
+          const nb = k[k.indexOf(st) + (d.bezugC.seite === 'links' ? -1 : 1)];
+          const rIn = ((d.bezugC.seite === 'links' ? nb?.dr : nb?.dl) ?? 0) / 2;
+          const yS = yM + ((rIn + d.bezugC.d / 2) / 2) * s;
+          const dir = d.bezugC.seite === 'links' ? -1 : 1;
+          const xt = x - dir * 44;
+          return (
+            <g>
+              <path d={`M${x} ${yS - 6} v12 l${dir * 8} -6 z`} fill="var(--text)" />
+              <polyline points={`${x + dir * 8},${yS} ${xt},${yS} ${xt},${yU + 22}`} fill="none" stroke="var(--text)" strokeWidth={1} />
+              <rect x={xt - 9} y={yU + 22} width={18} height={18} fill="var(--surface)" stroke="var(--text)" strokeWidth={1} />
+              <text x={xt} y={yU + 35.5} textAnchor="middle" className="verlauf-name">
+                C
+              </text>
+            </g>
+          );
+        })()}
+      </svg>
+      <figcaption className="muted">
+        <span className="spez-legende" style={{ background: STATUS_FUELLUNG.funktion }} /> Funktionsfläche, braucht Einzelangaben (kräftige Linie: Anlageschulter){' '}
+        <span className="spez-legende" style={{ background: STATUS_FUELLUNG.norm }} /> eigene Norm (Gewinde, Profil){' '}
+        <span className="spez-legende" style={{ background: STATUS_FUELLUNG.allgemein }} /> Allgemeintoleranz genügt. Maße mit der Abweichung nach Allgemeintoleranz; A, B, C sind die Bezüge. Klick auf einen Abschnitt filtert die Tabelle.
+      </figcaption>
+    </figure>
+  );
+}
+
+/** Tabelle aller Eigenschaften, nach Abschnitten gruppiert */
+export function EigenschaftenTabelle(props: { p: Welle; d: SpezifikationsDaten; geo: GeoKlasse; filter?: (x: Eigenschaft) => boolean }) {
+  const { p, d } = props;
+  const k = p.gestaltung ? kontur(p.gestaltung.abschnitte) : [];
+  const liste = d.eigenschaften.filter(props.filter ?? (() => true));
+  const gruppen: { titel: string; zeilen: Eigenschaft[] }[] = [];
+  for (const st of k) {
+    const z = liste.filter((x) => x.abschnittId === st.abschnitt.id);
+    const a = st.abschnitt;
+    const lager = a.id === d.lagerA?.id ? ' (Lager A)' : a.id === d.lagerB?.id ? ' (Lager B)' : '';
+    if (z.length) gruppen.push({ titel: `${a.name}${lager}: ${a.art === 'kegel' ? 'Kegel' : `Ø${fmt(a.d)}`} × ${fmt(a.l)} mm`, zeilen: z });
+  }
+  const rest = liste.filter((x) => !x.abschnittId);
+  if (rest.length) gruppen.push({ titel: 'Welle gesamt und Bohrungen', zeilen: rest });
+  if (!gruppen.length) return <p className="hint">Keine Eigenschaften für diese Auswahl.</p>;
+  return (
+    <div className="table-wrap">
+      <table className="values spez-tabelle">
+        <thead>
+          <tr>
+            <th>Formelement</th>
+            <th>Eigenschaft</th>
+            <th className="num">Nennmaß</th>
+            <th className="num">zulässige Abweichung</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {gruppen.map((gr) => (
+            <SpezGruppe key={gr.titel} titel={gr.titel} zeilen={gr.zeilen} geo={props.geo} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SpezGruppe({ titel, zeilen, geo }: { titel: string; zeilen: Eigenschaft[]; geo: GeoKlasse }) {
+  return (
+    <>
+      <tr className="spez-gruppe">
+        <td colSpan={5}>{titel}</td>
+      </tr>
+      {zeilen.map((x) => {
+        const zul = zulaessigText(x, geo);
+        const offen = x.status === 'funktion' && x.tol === undefined && !!x.geo && zul === 'nicht begrenzt';
+        return (
+          <tr key={x.id}>
+            <td>{x.element}</td>
+            <td>
+              {x.name}
+              {(x.grund || x.hinweis) && <div className="hint">{x.status === 'funktion' ? x.grund : (x.hinweis ?? x.grund)}</div>}
+            </td>
+            <td className="num">{nennText(x)}</td>
+            <td className="num" title={x.quelle}>
+              <span className={offen ? 'error' : zul === 'nicht begrenzt' || zul.startsWith('nach') ? 'muted' : undefined}>{zul}</span>
+              <div className="hint">{x.quelle}</div>
+            </td>
+            <td>
+              <span className={`spez-status ${x.status}`}>{STATUS_NAME[x.status]}</span>
+            </td>
+          </tr>
+        );
+      })}
+    </>
+  );
+}
+
+/** Hinweise: welche Funktionsflächen offen sind, was ohne ISO 2768-2 nicht begrenzt ist */
+export function spezifikationHinweise(p: Welle, d: SpezifikationsDaten, s: SpezifikationEinstellungen): Hinweis[] {
+  const h: Hinweis[] = [];
+  if (d.fehler) h.push({ art: 'warn', text: d.fehler });
+  const k = p.gestaltung ? kontur(p.gestaltung.abschnitte) : [];
+  for (const st of k) {
+    const a = st.abschnitt;
+    const f = d.eigenschaften.filter((x) => x.abschnittId === a.id && x.status === 'funktion');
+    if (!f.length) continue;
+    const dx = d.eigenschaften.find((x) => x.id === `${a.id}:d`);
+    const namen = [...new Set(f.map((x) => (x.element === 'Mantel' ? x.name : `${x.element} (${x.name})`)))].join(', ');
+    const allgemein = dx?.tol !== undefined && dx.status === 'funktion' ? ` Die Allgemeintoleranz ließe Ø${fmt(a.d)} ±${fmt(dx.tol)} mm zu${s.geo === 'keine' ? ' und begrenzt Form und Lage nicht' : ''}.` : '';
+    h.push({ art: 'warn', text: <>{a.name}: {namen} brauchen Einzelangaben.{allgemein}</> });
+  }
+  if (s.geo === 'keine')
+    h.push({
+      art: 'warn',
+      text: 'Ohne ISO 2768-2 auf der Zeichnung sind Rundheit, Geradheit, Rundlauf und Symmetrie nirgends begrenzt: Nach dem Unabhängigkeitsprinzip begrenzt ein Durchmessermaß nur das Zweipunktmaß. Schultern sind nur in ihrer Richtung über die Winkeltoleranz begrenzt.',
+    });
+  else if (!GEO_TABELLEN) h.push(`Die Werte von ISO 2768-2 (Klasse ${s.geo}) sind noch nicht hinterlegt; Form und Lage zeigen deshalb noch keine Zahl.`);
+  return h;
+}
+
+type Filter = 'alle' | 'funktion' | 'allgemein';
+
+export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
+  const s = p.spezifikation!;
+  const setS = (patch: Partial<SpezifikationEinstellungen>) => set({ spezifikation: { ...s, ...patch } });
+  const std = markierer(s, s.standard, (patch) => setS(patch as Partial<SpezifikationEinstellungen>));
+  const d = spezifikationsDaten(p);
+  const z = spezifikationZahlen(d);
+  const [auswahl, setAuswahl] = useState<string>();
+  const [filter, setFilter] = useState<Filter>('alle');
+  const g = p.gestaltung;
+  const konturText = g?.abschnitte.length ? `${g.abschnitte.length} Abschnitte, L = ${fmt(kontur(g.abschnitte).reduce((m, x) => Math.max(m, x.x1), 0), 1)} mm` : undefined;
+  const filterFn = (x: Eigenschaft) => (!auswahl || x.abschnittId === auswahl) && (filter === 'alle' || (filter === 'funktion' ? x.status !== 'allgemein' : x.status === 'allgemein'));
+  const gewaehlt = auswahl ? g?.abschnitte.find((a) => a.id === auswahl) : undefined;
+  const chip = (f: Filter, label: ReactNode) => (
+    <button className={filter === f ? 'chip active' : 'chip'} onClick={() => setFilter(f)}>
+      {label}
+    </button>
+  );
+
+  return (
+    <section className="card">
+      <div className="card-body">
+        <Bereiche schluessel="spezifikation">
+          <Explain title="Was hier festgelegt wird">
+            Die Gestaltung legt die ideale Geometrie fest. Die Zeichnung muss zusätzlich sagen, wie weit das reale Teil davon abweichen
+            darf. Alles, was nicht einzeln toleriert ist, regelt die Allgemeintoleranz im Schriftfeld. Hier steht für jede Eigenschaft der
+            Welle, welche Abweichung das konkret bedeutet und wo eine Funktion eine Einzelangabe verlangt. Es gilt das
+            Unabhängigkeitsprinzip (ISO 8015): Ein Durchmessermaß begrenzt nur das Zweipunktmaß (ISO 14405-1), nicht Rundheit, Geradheit
+            oder Lage. Passflächen brauchen deshalb die Hüllbedingung Ⓔ oder eigene Formtoleranzen.
+          </Explain>
+          <StandardLeiste std={s.standard} obj={s} setze={(standard) => setS({ standard })} patch={(x) => setS(x as Partial<SpezifikationEinstellungen>)} />
+
+          <Kopf titel="Grundlagen" info={allgemeinText(s)} />
+          <div className="grid three">
+            <SelectField<LaengenKlasse>
+              label="Allgemeintoleranz Längen und Winkel"
+              value={s.laenge}
+              options={(['f', 'm', 'c', 'v'] as const).map((x) => ({ value: x, label: `ISO 2768-${x} (${LAENGEN_KLASSE_NAME[x]})` }))}
+              onChange={(laenge) => setS({ laenge })}
+              standard={std('laenge', s.laenge)}
+              hint={<Hilfe was="Grenzabmaße für alle Längen, Durchmesser, Radien, Fasen und Winkel ohne eigene Toleranz (ISO 2768-1)." woher="Steht im Schriftfeld, z. B. „ISO 2768-mK“. Vorgabe der Hochschule oder Firma; für gedrehte Wellen meist m." wofuer="Toleranzlandkarte und Tabelle unten." />}
+            />
+            <SelectField<GeoKlasse>
+              label="Allgemeintoleranz Form und Lage"
+              value={s.geo}
+              options={[
+                { value: 'H', label: 'ISO 2768-H (fein)' },
+                { value: 'K', label: 'ISO 2768-K (mittel)' },
+                { value: 'L', label: 'ISO 2768-L (grob)' },
+                { value: 'keine', label: 'keine (nur ISO 2768-1)' },
+              ]}
+              onChange={(geo) => setS({ geo })}
+              standard={std('geo', s.geo)}
+              hint={<Hilfe was="Allgemeintoleranzen für Geradheit, Rundheit, Rundlauf, Planlauf, Symmetrie (ISO 2768-2)." woher="Zweiter Buchstabe im Schriftfeld (H, K, L). ISO 2768-2 ist zurückgezogen, steht aber noch auf den meisten Zeichnungen; Nachfolger ist ISO 22081." wofuer="Ohne sie begrenzt auf der Zeichnung nichts die Form und Lage der nicht einzeln tolerierten Flächen." />}
+            />
+            <SelectField<SpezifikationEinstellungen['bemassung']>
+              label="Längsmaße"
+              value={s.bemassung}
+              options={[
+                { value: 'kette', label: 'als Kette (Abschnittslängen)' },
+                { value: 'bezug', label: 'ab linkem Wellenende' },
+              ]}
+              onChange={(bemassung) => setS({ bemassung })}
+              standard={std('bemassung', s.bemassung)}
+              hint={<Hilfe was="Wie die Längen auf der Zeichnung stehen." woher="Bei einer Kette addieren sich die Abmaße entlang der Welle; ab einem Ende hat jede Lage ihr eigenes Abmaß." wofuer="Abweichung der Lagen und Abstände, z. B. zwischen den Lagersitzen." />}
+            />
+          </div>
+          <div className="grid three">
+            <Uebernommen label="Kontur" wert={konturText} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={<Hilfe wofuer="Alle Formelemente der Welle und ihre Nennmaße." />} />
+            <Uebernommen
+              label="Bezug A–B"
+              wert={d.lagerA && d.lagerB ? `${d.lagerA.name} und ${d.lagerB.name}` : undefined}
+              quelle="Gestaltung"
+              href={href(p.id, 'gestaltung')}
+              hint={<Hilfe was="Gemeinsame Achse der beiden Lagersitze (ISO 5459). Um sie dreht sich die Welle im Betrieb; Rund- und Planlauf beziehen sich auf sie." woher="Abschnitte der Art Lagersitz, Zuordnung A/B wie in der Lagerung." />}
+            />
+            <Uebernommen
+              label="Bezug C"
+              wert={d.bezugC ? `Schulter am Festlager ${d.festlager}` : undefined}
+              quelle={p.lagerung ? 'Lagerung' : 'Entwurf'}
+              href={href(p.id, p.lagerung ? 'lagerung' : 'entwurf')}
+              hint={<Hilfe was="Axialer Bezug: die Schulter, an der das Festlager anliegt. Funktionsmaße in Längsrichtung gehen von ihr aus." />}
+            />
+          </div>
+
+          <Kopf titel="Toleranzlandkarte" info={`${z.funktion} einzeln · ${z.norm} Norm · ${z.allgemein} allgemein`} />
+          <Toleranzlandkarte p={p} d={d} auswahl={auswahl} onWahl={setAuswahl} />
+          <div className="chips spez-filter">
+            {chip('alle', `Alle (${z.gesamt})`)}
+            {chip('funktion', `Einzelangabe oder Norm (${z.funktion + z.norm})`)}
+            {chip('allgemein', `Der Allgemeintoleranz überlassen (${z.allgemein})`)}
+            {gewaehlt && (
+              <button className="chip active" onClick={() => setAuswahl(undefined)} title="Auswahl aufheben">
+                {gewaehlt.name} ×
+              </button>
+            )}
+          </div>
+          <EigenschaftenTabelle p={p} d={d} geo={s.geo} filter={filterFn} />
+
+          <Kopf titel="Ergebnis" />
+          <Hinweise liste={spezifikationHinweise(p, d, s)} />
+        </Bereiche>
+      </div>
+    </section>
+  );
+}

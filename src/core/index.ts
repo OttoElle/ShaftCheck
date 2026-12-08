@@ -14,3 +14,4 @@ export * from './profilwelle';
 export * from './rwdr';
 export * from './verformung';
 export * from './profil';
+export * from './gps';

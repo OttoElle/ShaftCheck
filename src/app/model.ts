@@ -34,6 +34,7 @@ import {
 import { neueLagerauslegung, type Lagerauslegung } from './lagerModel';
 import { neueVerbindung, type Verbindung } from './passfederModel';
 import { neueVerformung, type VerformungEinstellungen } from './verformungModel';
+import { neueSpezifikation, type SpezifikationEinstellungen } from './spezifikationModel';
 import { bereinigeStandard, eintraege, ohne, type Standardwerte } from './standard';
 import { mindestens, pruefung, type Kriterium } from './kriterien';
 
@@ -457,6 +458,8 @@ export interface Welle {
   verbindungen?: Verbindung[];
   /** optionales Modul Verformung: Grenzwerte und Zusatzmassen (angelegt = vorhanden) */
   verformung?: VerformungEinstellungen;
+  /** optionales Modul Spezifikation: Allgemeintoleranzen und Bemaßung (angelegt = vorhanden) */
+  spezifikation?: SpezifikationEinstellungen;
   /** Betrieb: Drehzahl in 1/min, geforderte Lebensdauer in h und Lastkollektiv (fehlt = gleichbleibende Last) */
   drehzahl?: number;
   Lh: number;
@@ -1067,9 +1070,10 @@ export function pflegeStandard(alt: Welle, neu: Welle): Welle {
   const nachweis = pflege(alt.nachweis, neu.nachweis);
   const verbindungen = neu.verbindungen && pflegeListe(alt.verbindungen, neu.verbindungen);
   const verformung = neu.verformung && pflege(alt.verformung, neu.verformung);
+  const spezifikation = neu.spezifikation && pflege(alt.spezifikation, neu.spezifikation);
   const querschnitte = pflegeListe(alt.querschnitte, neu.querschnitte);
-  if (w === neu && entwurf === neu.entwurf && lagerung === neu.lagerung && verbindungen === neu.verbindungen && verformung === neu.verformung && querschnitte === neu.querschnitte && nachweis === neu.nachweis) return neu;
-  return { ...w, entwurf, lagerung, nachweis, verbindungen, verformung, querschnitte };
+  if (w === neu && entwurf === neu.entwurf && lagerung === neu.lagerung && verbindungen === neu.verbindungen && verformung === neu.verformung && spezifikation === neu.spezifikation && querschnitte === neu.querschnitte && nachweis === neu.nachweis) return neu;
+  return { ...w, entwurf, lagerung, nachweis, verbindungen, verformung, spezifikation, querschnitte };
 }
 
 /** Patch für den Querschnitt, wenn Werte aus einem anderen Schritt als eigene Werte übernommen werden */
@@ -1115,6 +1119,7 @@ export function normiere(raw: any): Welle {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   p.verbindungen = Array.isArray(raw?.verbindungen) ? raw.verbindungen.map((v: any) => mitVorgaben(neueVerbindung(p), v)) : undefined;
   p.verformung = raw?.verformung ? mitVorgaben(neueVerformung(p), raw.verformung) : undefined;
+  p.spezifikation = raw?.spezifikation ? mitVorgaben(neueSpezifikation(), raw.spezifikation) : undefined;
   return p;
 }
 
