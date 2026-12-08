@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Icon } from './Icons';
 
 /**
@@ -120,5 +120,90 @@ export function KompaktAnsicht({ schritte, onSchritt }: { schritte: (SchrittInfo
         ))}
       </div>
     </Kompakt.Provider>
+  );
+}
+
+/** Zustand einer Schrittkarte: zugeklappt, kompakt (nur Felder) oder geführt in Schritten */
+export type Ansicht = 'zu' | 'kompakt' | 'bearbeiten';
+
+/**
+ * Aktiver Schritt der geführten Ansicht. Beim Weitergehen wird der verlassene Schritt als erledigt gemerkt
+ * (fortschritt = höchster erledigter Schritt); ohne Start beginnt die Ansicht beim ersten offenen Schritt.
+ */
+export function useSchritt(schritte: SchrittInfo[], fortschritt: number | undefined, setFortschritt: (n: number) => void, start?: number): [number, (i: number) => void] {
+  const [aktiv, setAktiv] = useState(() => Math.min(start ?? ersterOffener(schritte), schritte.length - 1));
+  const a = Math.min(aktiv, schritte.length - 1);
+  return [
+    a,
+    (i: number) => {
+      if (i > a && a > (fortschritt ?? -1)) setFortschritt(a);
+      setAktiv(i);
+    },
+  ];
+}
+
+/**
+ * Karte mit Schritten, in allen Modulen gleich: Kopfzeile (Kennung, Name, Kurzinfo, Status) und darunter kompakt oder
+ * geführt. Ein Klick auf die Kopfzeile öffnet abgeschlossene Karten kompakt, alle anderen geführt.
+ */
+export function SchrittKarte(props: {
+  id?: string;
+  className?: string;
+  ansicht: Ansicht;
+  setAnsicht: (a: Ansicht) => void;
+  /** einmal mit „Fertig“ abgeschlossen */
+  fertig: boolean;
+  /** Inhalt der Kopfzeile links (Kennung, Name, Kurzinfo) */
+  kopf: ReactNode;
+  /** Status rechts in der Kopfzeile */
+  status?: ReactNode;
+  /** Werkzeuge rechts (Kopieren, Löschen …) */
+  werkzeug?: ReactNode;
+  /** false: die Karte lässt sich nicht zuklappen (einzige Karte eines Moduls) */
+  zuklappbar?: boolean;
+  kompakt: ReactNode;
+  gefuehrt: ReactNode;
+}) {
+  const { ansicht, fertig } = props;
+  const zuklappbar = props.zuklappbar !== false;
+  const offen = ansicht !== 'zu';
+  return (
+    <section id={props.id} className={['card fold qs schrittkarte', ansicht, props.className, zuklappbar ? '' : 'fest'].filter(Boolean).join(' ')}>
+      <div className="fold-head-row">
+        <button
+          className="fold-head"
+          aria-expanded={offen}
+          onClick={() => {
+            if (offen) {
+              if (zuklappbar) props.setAnsicht('zu');
+            } else props.setAnsicht(fertig ? 'kompakt' : 'bearbeiten');
+          }}
+        >
+          {zuklappbar && (
+            <span className="chevron" aria-hidden>
+              ▸
+            </span>
+          )}
+          {props.kopf}
+        </button>
+        <div className="qs-status">
+          {props.status}
+          {ansicht === 'bearbeiten' ? (
+            fertig && (
+              <button onClick={() => props.setAnsicht('kompakt')} title="Nur die Eingabefelder, ohne Erklärungen">
+                Kompakt
+              </button>
+            )
+          ) : (
+            <button className={fertig ? undefined : 'primary'} onClick={() => props.setAnsicht('bearbeiten')} title="Schritt für Schritt mit Erklärungen">
+              Schritte
+            </button>
+          )}
+          {props.werkzeug}
+        </div>
+      </div>
+      {ansicht === 'kompakt' && <div className="fold-body kompakt-body">{props.kompakt}</div>}
+      {ansicht === 'bearbeiten' && <div className="fold-body">{props.gefuehrt}</div>}
+    </section>
   );
 }

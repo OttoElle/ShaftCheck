@@ -550,7 +550,9 @@ export function NochEinzugeben(props: { fehlt?: string[]; meldungen?: (string | 
     else warnungen.push(m);
   }
   const eindeutig = [...new Set(fehlt)];
+  const kompakt = useKompakt();
   if (!eindeutig.length && !warnungen.length) return null;
+  if (kompakt) return <span className="kompakt-text fehlt">{[...(eindeutig.length ? [`Noch einzugeben: ${eindeutig.join(' · ')}`] : []), ...new Set(warnungen)].join(' · ')}</span>;
   return (
     <ul className="notes">
       {eindeutig.length > 0 && <li className="info noch-einzugeben">Noch einzugeben: {eindeutig.join(' · ')}</li>}
@@ -656,7 +658,7 @@ export interface MindestZeile {
  * Gemeinsam für alle Module, die eine Auslegung rückwärts anbieten (zuerst Welle-Nabe-Verbindungen).
  */
 export function Mindestwerte(props: { zeilen: MindestZeile[]; titel?: ReactNode }) {
-  if (!props.zeilen.length) return null;
+  if (useKompakt() || !props.zeilen.length) return null;
   return (
     <div className="mindestwerte">
       <p className="mindestwerte-titel">

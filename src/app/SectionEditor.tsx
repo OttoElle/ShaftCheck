@@ -1,6 +1,4 @@
-import { useState } from 'react';
-import { ersterOffener, KompaktAnsicht, KompaktWert, NurGefuehrt, NurKompakt, Schrittfolge, useKompakt, type SchrittInfo } from './schritte';
-import { fmtS } from './format';
+import { KompaktAnsicht, useSchritt, KompaktWert, NurGefuehrt, NurKompakt, Schrittfolge, useKompakt, type SchrittInfo } from './schritte';
 import { Icon } from './Icons';
 import { K1, type LoadType, type Notch } from '../core';
 import { GroessenDiagramm, HaighDiagramm, KerbDiagramm, RauheitDiagramm } from './Diagrams';
@@ -11,8 +9,7 @@ import { fmt } from './format';
 import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
 import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './Derived';
 import { Q_GEO_STD, Q_LAST_STD, Q_OFL_STD, berechne, deffWirksam, entwurfsLasten, geoFehler, gestaltungKerbstellen, gestaltungStellen, verknuepfteKerbstelle, mittelAmplitude, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Welle, type Querschnitt } from './model';
-import { ermuedung } from './model';
-import { querschnittBefunde, ResultView } from './ResultView';
+import { ResultView } from './ResultView';
 import { LastverlaufDiagramme } from './Lastverlauf';
 import { Hinweise, Checkbox, HerkunftWahl, NochEinzugeben, NumberField, SelectField, StandardLeiste, StandardTag, Uebernommen } from './ui';
 import { Lastfaktoren, LastfaktorenAusEntwurf } from './Lastfaktoren';
@@ -75,11 +72,7 @@ export function SectionWizard(props: {
 }) {
   const { projekt: p, querschnitt: q } = props;
   const schritte = querschnittSchritte(p, q);
-  const [schritt, setSchrittRaw] = useState(() => props.start ?? ersterOffener(schritte));
-  const setSchritt = (i: number) => {
-    if (i > schritt && schritt > (q.fortschritt ?? -1)) props.onChange({ ...q, fortschritt: schritt });
-    setSchrittRaw(i);
-  };
+  const [schritt, setSchritt] = useSchritt(schritte, q.fortschritt, (fortschritt) => props.onChange({ ...q, fortschritt }), props.start);
   const set = (patch: Partial<Querschnitt>) => props.onChange({ ...q, ...patch });
   const offenSumme = schritte.reduce((a, s) => a + (s.offen ?? 0), 0);
   const { result, fehler, unbelastet } = berechne(p, q);
@@ -130,7 +123,6 @@ export function QuerschnittKompakt(props: { projekt: Welle; querschnitt: Quersch
 
 /** Inhalt eines Schritts; dieselbe Komponente zeichnet geführt und (im Kontext Kompakt) kompakt */
 function QuerschnittSchritt({ p, q, i, set }: { p: Welle; q: Querschnitt; i: number; set: SetQ }) {
-  const kompakt = useKompakt();
   const offenFelder = offeneStandardFelder(p, q);
   const std = markierer(q, q.standard, (patch) => set(patch as Partial<Querschnitt>));
   const { result, fehler, unbelastet } = berechne(p, q);
@@ -158,7 +150,6 @@ function QuerschnittSchritt({ p, q, i, set }: { p: Welle; q: Querschnitt; i: num
         <BelastungSchritt p={p} q={qw} set={set} std={std} />
       </>
     );
-  if (kompakt) return <ErgebnisZeile p={p} q={q} />;
   return result && !fehler ? (
     <ResultView
       result={result}
@@ -186,23 +177,6 @@ function QuerschnittSchritt({ p, q, i, set }: { p: Welle; q: Querschnitt; i: num
   );
 }
 
-/** Ergebnis in einer Zeile: Sicherheiten, bei nicht erfüllt die maßgebende Sicherheit */
-function ErgebnisZeile({ p, q }: { p: Welle; q: Querschnitt }) {
-  const { result, fehler } = berechne(p, q);
-  if (!result || fehler) return <span className="kompakt-text fehlt">{fehler ?? 'Eingaben fehlen'}</span>;
-  const S = ermuedung(result).S;
-  const qw = wirksam(p, q);
-  const befund = querschnittBefunde(result, p.art, { notch: qw.notch, d: qw.d })[0];
-  return (
-    <>
-    <span className={befund ? 'kompakt-text nicht' : 'kompakt-text'}>
-      {result.teil4 ? 'S' : <>S<sub>D</sub></>} = {fmtS(S)} · S<sub>F</sub> = {fmtS(result.SF)}
-      {result.SA !== undefined && <> · S<sub>A</sub> = {fmtS(result.SA)}</>} · S<sub>min</sub> = {fmtS(result.Smin)}
-    </span>
-    {befund?.hilfen[0] && <span className="kompakt-hilfe">Hilft: {befund.hilfen[0]}</span>}
-    </>
-  );
-}
 
 type SetQ = (patch: Partial<Querschnitt>) => void;
 type Std = (key: string, wert: unknown) => StandardMarke;

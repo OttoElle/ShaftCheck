@@ -3,11 +3,12 @@
  * Jeder Schritt zeigt eine Skizze des Abschnitts mit seinen Nachbarn und genau den Angaben, um die es gerade geht.
  * Vorschläge sind Standardwerte: ein Klick auf „Std“ bestätigt sie, eine Eingabe ersetzt sie.
  */
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { kontur, type Abschnitt, type GeoKlasse } from '../core';
 import { fmt } from './format';
 import { Collapsible, Hilfe, InfoPop } from './help';
 import { Icon } from './Icons';
+import { KompaktAnsicht, SchrittKarte, Schrittfolge, useKompakt, type Ansicht } from './schritte';
 import type { Welle } from './model';
 import { QuerschnittVergleich } from './RealgestaltView';
 import { eingabeOhneVorschlag, istOffen, SPEZ_SCHRITTE, spezSchritt, type AngabeWahl, type SpezEigenschaft, type SpezifikationsDaten } from './spezifikationModel';
@@ -280,6 +281,7 @@ const SYMBOL_NAME: Record<string, string> = { '⌭': 'Zylinderform (Rundheit und
 /** Eine Eigenschaft: Symbol, Name, Angabe mit Standardmarke, Art und Wahl „allgemein“ */
 function AngabeZeile({ x, wahl, geo, akt }: { x: SpezEigenschaft; wahl?: AngabeWahl; geo: GeoKlasse; akt: SpezAktionen }) {
   const [einzeln, setEinzeln] = useState(false);
+  const kompakt = useKompakt();
   const e = x.id.split(':').pop() ?? '';
   const v = x.vorschlag ?? (einzeln ? eingabeOhneVorschlag(x) : undefined);
   const istRz = v?.eingabe === 'rz';
@@ -304,6 +306,35 @@ function AngabeZeile({ x, wahl, geo, akt }: { x: SpezEigenschaft; wahl?: AngabeW
     setEinzeln(false);
   };
   const fehler = x.angabe?.fehler;
+  if (kompakt) {
+    // kompakt: Symbol und Wert; Einzelangaben als Eingabefeld, alles andere als Text
+    const titel = `${x.element !== 'Mantel' ? `${x.element}: ` : ''}${x.name}`;
+    // Allgemeintoleranzen und Normwerte gehören nicht zur Schnellbearbeitung; offene Funktionsflächen bleiben sichtbar
+    if (!zeigtEingabe)
+      return x.status === 'funktion' ? (
+        <span className="kompakt-feld kompakt-wert" title={titel}>
+          <span className="kompakt-label" style={{ color: farbe(x) }}>{symbolVon(x)}</span>
+          <span className="wert fehlt">{kurzText(x, geo)}</span>
+        </span>
+      ) : null;
+    return (
+      <span className={vorschlagOffen ? 'kompakt-feld std' : 'kompakt-feld'} title={titel}>
+        <span className="kompakt-label" style={{ color: farbe(x) }}>{symbolAktiv ?? knoepfe?.aktiv ?? symbolVon(x)}</span>
+        <span className={(v?.eingabe === 'zahl' || istRz) ? 'eingabe mit-unit' : 'eingabe'} style={{ '--unit-ch': 2 } as CSSProperties}>
+          <input
+            key={`${x.id}:${wert}`}
+            defaultValue={wert}
+            aria-label={titel}
+            onBlur={(ev) => ev.target.value.trim() !== wert && setze(ev.target.value)}
+            onKeyDown={(ev) => ev.key === 'Enter' && (ev.target as HTMLInputElement).blur()}
+          />
+          {(v?.eingabe === 'zahl' || istRz) && <span className="unit">{istRz ? 'µm' : 'mm'}</span>}
+        </span>
+        {v?.bezug && <span className="kompakt-quelle">{v.bezug}</span>}
+        {huelle && <span className="kompakt-quelle">Ⓔ</span>}
+      </span>
+    );
+  }
   return (
     <div className={`spez-zeile ${x.status}${vorschlagOffen ? ' vorschlag' : ''}`}>
       <span className="spez-symbol" style={{ color: farbe(x) }} title={x.name}>
@@ -401,74 +432,54 @@ export function abschnittSchritte(zeilen: SpezEigenschaft[]): number[] {
   return SPEZ_SCHRITTE.map((_, i) => i).filter((i) => zeilen.some((x) => spezSchritt(x) === i));
 }
 
+/** Schritte eines Abschnitts mit Status (erledigt = keine offenen Angaben) */
+function spezSchrittInfos(zeilen: SpezEigenschaft[]) {
+  return abschnittSchritte(zeilen).map((i) => {
+    const offen = zeilen.filter((x) => spezSchritt(x) === i && istOffen(x)).length;
+    return { i, titel: SPEZ_SCHRITTE[i], fertig: offen === 0, offen };
+  });
+}
+
 /** Eingabe eines Abschnitts in Schritten mit Schrittleiste links und Skizze */
-export function AbschnittWizard(props: { p: Welle; d: SpezifikationsDaten; a: Abschnitt; zeilen: SpezEigenschaft[]; angaben: Record<string, AngabeWahl>; geo: GeoKlasse; akt: SpezAktionen; naechster?: string; onFertig: () => void }) {
+export function AbschnittWizard(props: { p: Welle; d: SpezifikationsDaten; a: Abschnitt; zeilen: SpezEigenschaft[]; angaben: Record<string, AngabeWahl>; geo: GeoKlasse; akt: SpezAktionen; naechster?: string; onFertig: () => void; start?: number }) {
   const { p, d, a, zeilen, geo, akt } = props;
-  const schritte = abschnittSchritte(zeilen);
-  const [pos, setPos] = useState(0);
-  const schritt = schritte[Math.min(pos, schritte.length - 1)] ?? 0;
-  const imSchritt = (i: number) => zeilen.filter((x) => spezSchritt(x) === i);
-  const offen = (i: number) => imSchritt(i).filter(istOffen);
-  const aktuell = imSchritt(schritt);
-  const offenHier = offen(schritt).filter((x) => x.angabe?.herkunft === 'vorschlag');
-  const fertig = schritte.filter((i) => offen(i).length === 0).length;
+  const infos = spezSchrittInfos(zeilen);
+  const [pos, setPos] = useState(props.start ?? 0);
+  const j = Math.min(pos, infos.length - 1);
+  const schritt = infos[j]?.i ?? 0;
+  const aktuell = zeilen.filter((x) => spezSchritt(x) === schritt);
+  const offenHier = aktuell.filter((x) => istOffen(x) && x.angabe?.herkunft === 'vorschlag');
   return (
-    <div className="wizard">
-      <nav className="stepper" aria-label="Schritte">
-        <div className="progress" aria-label={`${fertig} von ${schritte.length} Schritten ohne offene Angaben`}>
-          <div className="progress-bar" style={{ width: `${(fertig / schritte.length) * 100}%` }} />
-        </div>
-        <div className="progress-text muted">
-          {fertig} von {schritte.length} geprüft
-        </div>
-        <ol>
-          {schritte.map((i, j) => (
-            <li key={i}>
-              <button className={[j === pos ? 'active' : '', offen(i).length === 0 ? 'done' : ''].join(' ')} onClick={() => setPos(j)}>
-                <span className="step-nr">{offen(i).length === 0 ? '✓' : j + 1}</span>
-                <span>{SPEZ_SCHRITTE[i]}</span>
-                {offen(i).length > 0 && <span className="std-dot" title={`${offen(i).length} offen`} />}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
-      <div className="wizard-body">
-        <AbschnittSkizze p={p} d={d} a={a} schritt={schritt} zeilen={aktuell} geo={geo} />
-        {offenHier.length > 0 && (
-          <div className="std-leiste">
-            <span>{offenHier.length === 1 ? 'Ein Vorschlag' : `${offenHier.length} Vorschläge`} (gelb umrandet) noch nicht geprüft.</span>
-            <button type="button" className="link-btn" onClick={() => akt.bestaetigeAlle(offenHier)}>
-              Alle übernehmen
-            </button>
-          </div>
-        )}
-        <div className="spez-zeilen">
-          {aktuell.map((x) => (
-            <AngabeZeile key={x.id} x={x} wahl={props.angaben[x.id]} geo={geo} akt={akt} />
-          ))}
-        </div>
-        {schritt === 1 && aktuell.some((x) => x.id === `${a.id}:rundheit`) && (
-          <Collapsible zu summary="Beispiel ansehen: welche reale Form diese Angaben zulassen">
-            <QuerschnittVergleich d={d} a={a} />
-          </Collapsible>
-        )}
-        <div className="step-nav">
-          <button disabled={pos === 0} onClick={() => setPos(pos - 1)}>
-            <Icon name="left" /> Zurück
+    <Schrittfolge
+      schritte={infos}
+      aktiv={j}
+      onWahl={setPos}
+      abschluss={
+        <button className="primary" onClick={props.onFertig}>
+          <Icon name="check" /> {props.naechster ? <>Fertig, weiter zu „{props.naechster}“</> : 'Fertig'}
+        </button>
+      }
+    >
+      <AbschnittSkizze p={p} d={d} a={a} schritt={schritt} zeilen={aktuell} geo={geo} />
+      {offenHier.length > 0 && (
+        <div className="std-leiste">
+          <span>{offenHier.length === 1 ? 'Ein Vorschlag' : `${offenHier.length} Vorschläge`} (gelb umrandet) noch nicht geprüft.</span>
+          <button type="button" className="link-btn" onClick={() => akt.bestaetigeAlle(offenHier)}>
+            Alle übernehmen
           </button>
-          {pos < schritte.length - 1 ? (
-            <button className="primary" onClick={() => setPos(pos + 1)}>
-              Weiter: {SPEZ_SCHRITTE[schritte[pos + 1]]} <Icon name="right" />
-            </button>
-          ) : (
-            <button className="primary" onClick={props.onFertig}>
-              <Icon name="check" /> {props.naechster ? <>Fertig, weiter zu „{props.naechster}“</> : 'Fertig'}
-            </button>
-          )}
         </div>
+      )}
+      <div className="spez-zeilen">
+        {aktuell.map((x) => (
+          <AngabeZeile key={x.id} x={x} wahl={props.angaben[x.id]} geo={geo} akt={akt} />
+        ))}
       </div>
-    </div>
+      {schritt === 1 && aktuell.some((x) => x.id === `${a.id}:rundheit`) && (
+        <Collapsible zu summary="Beispiel ansehen: welche reale Form diese Angaben zulassen">
+          <QuerschnittVergleich d={d} a={a} />
+        </Collapsible>
+      )}
+    </Schrittfolge>
   );
 }
 
@@ -480,7 +491,7 @@ export function angabenKurz(zeilen: SpezEigenschaft[], geo: GeoKlasse): string {
     .join(' · ');
 }
 
-/** Aufklappbare Karte eines Abschnitts */
+/** Karte eines Abschnitts: zu, kompakt (alle Angaben in Zeilen je Schritt) oder geführt */
 export function AbschnittKarte(props: {
   p: Welle;
   d: SpezifikationsDaten;
@@ -491,6 +502,9 @@ export function AbschnittKarte(props: {
   geo: GeoKlasse;
   akt: SpezAktionen;
   offen: boolean;
+  /** gewählte Ansicht beim Öffnen; ohne Angabe abgeschlossene kompakt, sonst geführt */
+  modus: { a?: Ansicht; start?: number };
+  setModus: (m: { a: Ansicht; start?: number }) => void;
   onOffen: (o: boolean) => void;
   naechster?: string;
   onFertig: () => void;
@@ -498,26 +512,44 @@ export function AbschnittKarte(props: {
   const { zeilen, geo } = props;
   const offen = zeilen.filter(istOffen).length;
   const einzeln = zeilen.filter((x) => x.status === 'einzeln').length;
+  const fertig = offen === 0;
+  const infos = spezSchrittInfos(zeilen);
+  const ansicht: Ansicht = !props.offen ? 'zu' : (props.modus.a ?? (fertig ? 'kompakt' : 'bearbeiten'));
+  const setAnsicht = (a: Ansicht, start?: number) => {
+    if (a === 'zu') return props.onOffen(false);
+    if (!props.offen) props.onOffen(true);
+    props.setModus({ a, start });
+  };
   return (
-    <section id={`spez-${props.a.id}`} className={`card fold spez-karte-abschnitt${props.offen ? ' open' : ''}`}>
-      <div className="fold-head-row">
-        <button className="fold-head" aria-expanded={props.offen} onClick={() => props.onOffen(!props.offen)}>
-          <span className="chevron" aria-hidden>
-            ▸
-          </span>
+    <SchrittKarte
+      id={`spez-${props.a.id}`}
+      className="spez-karte-abschnitt"
+      ansicht={ansicht}
+      setAnsicht={(a) => setAnsicht(a)}
+      fertig={fertig}
+      kopf={
+        <>
           <span className="fold-title">{props.titel}</span>
           <span className="fold-meta spez-kurz">{angabenKurz(zeilen, geo) || (einzeln ? '' : 'nur Allgemeintoleranz')}</span>
-        </button>
-        <div className="qs-status">
-          {offen ? <span className="badge std">{offen} offen</span> : <span className="badge ok">{einzeln ? '✓ geprüft' : '✓ allgemein'}</span>}
-        </div>
-      </div>
-      {props.offen && (
-        <div className="fold-body">
-          <AbschnittWizard {...props} />
-        </div>
-      )}
-    </section>
+        </>
+      }
+      status={offen ? <span className="badge std">{offen} offen</span> : <span className="badge ok">{einzeln ? '✓ geprüft' : '✓ allgemein'}</span>}
+      kompakt={
+        <KompaktAnsicht
+          schritte={infos.map((s) => ({
+            ...s,
+            inhalt: (() => {
+              const hier = zeilen.filter((x) => spezSchritt(x) === s.i);
+              // ohne Einzelangabe und ohne offene Funktionsfläche gilt in diesem Schritt nur die Allgemeintoleranz
+              const einzeln = hier.some((x) => x.status === 'funktion' || (!!x.angabe && x.vorschlag?.eingabe !== 'text' && !x.bewusstAllgemein));
+              return einzeln ? hier.map((x) => <AngabeZeile key={x.id} x={x} wahl={props.angaben[x.id]} geo={geo} akt={props.akt} />) : <span className="kompakt-text spez-allgemein">allgemein</span>;
+            })(),
+          }))}
+          onSchritt={(j) => setAnsicht('bearbeiten', j)}
+        />
+      }
+      gefuehrt={<AbschnittWizard key={props.modus.start ?? -1} {...props} start={props.modus.start} />}
+    />
   );
 }
 

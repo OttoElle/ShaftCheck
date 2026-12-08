@@ -19,12 +19,13 @@ export function beispielWelle(): Welle {
       rechnung: 'erweitert',
       A: { ...l.A, bezeichnung: '6207', D: 72, B: 17, C: 27000, C0: 15300, Cu: 655 },
       B: { ...l.B, bauart: 'zylinderrollen', bezeichnung: 'NU 205', D: 52, B: 15, C: 28600, C0: 27000, Cu: 3350 },
+      fortschritt: 4,
     },
   };
   const ritzel = momentLasten(p).find((x) => x.art === 'zahnrad');
   if (ritzel) {
     const v = verbindungAnLast(p, ritzel);
-    p = { ...p, verbindungen: [{ ...v, standard: verbindungStandard(v) }] };
+    p = { ...p, verbindungen: [{ ...v, standard: verbindungStandard(v), fortschritt: 3 }] };
   }
   return { ...p, ...verformungAnlegen(p) };
 }

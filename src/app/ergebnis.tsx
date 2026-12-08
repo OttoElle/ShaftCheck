@@ -8,6 +8,7 @@ import { Befunde, type Befund } from './befund';
 import { fmt, fmtS } from './format';
 import { massgebendesKriterium, type Kriterium } from './kriterien';
 import { Auslastung, Hinweise, type Hinweis } from './ui';
+import { useKompakt } from './schritte';
 export { Hinweise, type Hinweis };
 
 /** Symbolschreibweise im Namen: p_eq → p<sub>eq</sub>, f_W·p_zul → f<sub>W</sub>·p<sub>zul</sub> */
@@ -93,6 +94,21 @@ function Berechnet({ children }: { children: ReactNode }) {
 
 /** Ergebnisblock in fester Reihenfolge */
 export function Ergebnis(props: { kriterien: Kriterium[]; befunde?: Befund[]; berechnet?: ReactNode; diagramme?: ReactNode; hinweise?: Hinweis[] }) {
+  if (useKompakt()) {
+    // kompakt: maßgebendes Kriterium und die wirksamste Hilfe in einer Zeile
+    const m = massgebendesKriterium(props.kriterien);
+    const hilfe = props.befunde?.[0]?.hilfen[0];
+    return (
+      <>
+        {m && (
+          <span className={m.ok ? 'kompakt-text' : 'kompakt-text nicht'}>
+            {mitIndizes(m.name)}: {m.text ?? <>{wert(m, m.ist)} {m.vergleich} {wert(m, m.soll)}</>}
+          </span>
+        )}
+        {hilfe && <span className="kompakt-hilfe">Hilft: {hilfe}</span>}
+      </>
+    );
+  }
   return (
     <div className="ergebnis">
       <KriterienTabelle kriterien={props.kriterien} />

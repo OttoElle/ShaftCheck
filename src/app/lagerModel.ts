@@ -54,6 +54,8 @@ export interface EigeneLagerlasten {
 export interface Lagerauslegung {
   /** vorbelegte, noch nicht geprüfte Werte (Pfade relativ zu diesem Objekt) */
   standard?: Standardwerte;
+  /** höchster erledigter Schritt der geführten Eingabe; nach „Fertig“ öffnet die Lagerung kompakt */
+  fortschritt?: number;
   anordnung: Anordnung;
   /** Festlager bei Fest-/Loslagerung ohne Entwurf */
   festlager: 'A' | 'B';

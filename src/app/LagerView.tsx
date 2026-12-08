@@ -1,7 +1,7 @@
 /**
  * Modul Lagerung: Wälzlager an den Lagerstellen A und B, Lebensdauer nach DIN ISO 281 und statische Tragsicherheit nach DIN ISO 76.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ANORDNUNG_NAME,
   BAUART_NAME,
@@ -22,7 +22,8 @@ import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
 import { betriebsviskositaet, lagerErgebnis, lagerInGestaltung, lagerKriterien, lagersitz, lagerStandardPasst, lagerVorauswahl, lastzustaende, type Lagerauslegung, type LagerstellenErgebnis } from './lagerModel';
 import type { Welle } from './model';
-import { markierer } from './standard';
+import { markierer, offeneStandardKeys } from './standard';
+import { KompaktAnsicht, NurGefuehrt, SchrittKarte, Schrittfolge, useSchritt, type Ansicht, type SchrittInfo } from './schritte';
 import { Lastfaktoren, LastfaktorenAusEntwurf } from './Lastfaktoren';
 import { Hinweise, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, PruefStatusKopf, Uebernommen, type Wertetabelle } from './ui';
 import { href } from './navigation';
@@ -30,7 +31,6 @@ import { ANORDNUNG_BILD, LAGER_BILD, LAGER_GRUPPE } from './Bilder';
 import { LebensdauerDiagramm } from './ergebnisDiagramme';
 import { Ergebnis } from './ergebnis';
 import { lagerPruefstellen } from './pruefstellen';
-import { Bereiche, Kopf } from './bereiche';
 import { lagerBefunde } from './lagerBefund';
 
 /** Verunreinigungsbeiwert eC als Auswahltabelle */
@@ -57,6 +57,15 @@ const KATALOG_LABEL: Record<string, ReactNode> = {
   Y0: <>statischer Axialfaktor Y<sub>0</sub></>,
 };
 
+const KATALOG_KURZ: Record<string, ReactNode> = {
+  f0: <>f<sub>0</sub></>,
+  alpha: 'α',
+  e: 'e',
+  Y: 'Y',
+  Y1: <>Y<sub>1</sub></>,
+  Y2: <>Y<sub>2</sub></>,
+  Y0: <>Y<sub>0</sub></>,
+};
 const KATALOG_HINT: Record<string, ReactNode> = {
   f0: <Hilfe woher="Katalog beim jeweiligen Lager (meist 12 bis 16)." wofuer="Relative Axiallast f0·Fa/C0, aus der e und Y folgen (DIN ISO 281)." />,
   alpha: 'Nenndruckwinkel, z. B. 40° bei den Reihen 72 B und 73 B, 25° bei Spindellagern. X, Y und e folgen aus DIN ISO 281, Tabelle 3.',
@@ -77,6 +86,8 @@ function LagerEingabe(props: {
   rolle: string;
   erweitert: boolean;
   onKopie?: () => void;
+  /** Zielwerte aus der Vorauswahl (C, C0), unter der Bauart */
+  ziel?: ReactNode;
 }) {
   const { lager: l, onChange } = props;
   const set = (patch: Partial<LagerDaten>) => onChange({ ...l, ...patch });
@@ -84,6 +95,7 @@ function LagerEingabe(props: {
   const kN = (v: number) => v / 1000;
   return (
     <div className="lager-spalte">
+      <NurGefuehrt>
       <div className="lager-kopf">
         <h3>
           Lager {props.k} <span className="muted">{props.rolle}</span>
@@ -97,32 +109,36 @@ function LagerEingabe(props: {
           )}
         </div>
       </div>
+      </NurGefuehrt>
       <BildWahl
         label="Bauart"
         value={l.bauart}
         options={BAUARTEN.map((b) => ({ value: b, label: BAUART_NAME[b], bild: LAGER_BILD[b], gruppe: LAGER_GRUPPE[b] }))}
         onChange={(bauart) => set({ bauart, ...(bauart === 'schraegkugel' && l.alpha === undefined ? { alpha: 40 } : {}) })}
       />
-      <Field label="Kurzzeichen" optional hint={<Hilfe was="Lagerbezeichnung, z. B. 6208, 7208 B, NU 208, 30208, 22208 E." woher="Katalog des Herstellers (z. B. SKF, Schaeffler); unter dieser Bezeichnung stehen alle Werte darunter." wofuer="Nur zur Dokumentation im Bericht." />}>
+      {props.ziel}
+      <Field label="Kurzzeichen" kurz="Typ" optional hint={<Hilfe was="Lagerbezeichnung, z. B. 6208, 7208 B, NU 208, 30208, 22208 E." woher="Katalog des Herstellers (z. B. SKF, Schaeffler); unter dieser Bezeichnung stehen alle Werte darunter." wofuer="Nur zur Dokumentation im Bericht." />}>
         {(id) => <input id={id} value={l.bezeichnung} onChange={(e) => set({ bezeichnung: e.target.value })} placeholder="z. B. 6208" />}
       </Field>
       <div className="grid three">
         <NumberField
           label="Bohrung d"
+          kurz="d"
           unit="mm"
           value={l.d}
           onChange={(d) => set({ d })}
           hint={<Hilfe woher={sitz ? `Lagersitz „${sitz.name}“ der Gestaltung: d = ${fmt(sitz.d)} mm, l = ${fmt(sitz.l)} mm.` : 'Wellendurchmesser am Lagersitz; Lagerbohrungen ab 20 mm in Schritten von 5 mm.'} />}
         />
-        <NumberField label="Außen-Ø D" unit="mm" value={l.D || undefined} onChange={(D) => set({ D })} hint={<Hilfe woher="Katalog." wofuer="Gehäusebohrung und mittlerer Durchmesser für die Schmierung." />} />
-        <NumberField label="Breite B" optional unit="mm" value={l.B || undefined} onChange={(B) => set({ B })} hint={<Hilfe woher="Katalog." wofuer="Länge des Lagersitzes bei der Übernahme in die Gestaltung." />} />
+        <NumberField label="Außen-Ø D" kurz="D" unit="mm" value={l.D || undefined} onChange={(D) => set({ D })} hint={<Hilfe woher="Katalog." wofuer="Gehäusebohrung und mittlerer Durchmesser für die Schmierung." />} />
+        <NumberField label="Breite B" kurz="B" optional unit="mm" value={l.B || undefined} onChange={(B) => set({ B })} hint={<Hilfe woher="Katalog." wofuer="Länge des Lagersitzes bei der Übernahme in die Gestaltung." />} />
       </div>
       <div className="grid three">
-        <NumberField label="dyn. Tragzahl C" unit="kN" value={l.C ? kN(l.C) : undefined} onChange={(v) => set({ C: v * 1000 })} hint={<Hilfe woher="Katalog." wofuer="Lebensdauer: L10 = (C/P)^p." />} />
-        <NumberField label={<>stat. Tragzahl C<sub>0</sub></>} unit="kN" value={l.C0 ? kN(l.C0) : undefined} onChange={(v) => set({ C0: v * 1000 })} hint={<Hilfe woher="Katalog." wofuer={<>Statische Tragsicherheit S<sub>0</sub> = C<sub>0</sub>/P<sub>0</sub>.</>} />} />
+        <NumberField label="dyn. Tragzahl C" kurz="C" unit="kN" value={l.C ? kN(l.C) : undefined} onChange={(v) => set({ C: v * 1000 })} hint={<Hilfe woher="Katalog." wofuer="Lebensdauer: L10 = (C/P)^p." />} />
+        <NumberField label={<>stat. Tragzahl C<sub>0</sub></>} kurz={<>C<sub>0</sub></>} unit="kN" value={l.C0 ? kN(l.C0) : undefined} onChange={(v) => set({ C0: v * 1000 })} hint={<Hilfe woher="Katalog." wofuer={<>Statische Tragsicherheit S<sub>0</sub> = C<sub>0</sub>/P<sub>0</sub>.</>} />} />
         {props.erweitert && (
           <NumberField
             label={<>C<sub>u</sub> (P<sub>u</sub>)</>}
+            kurz={<>C<sub>u</sub></>}
             unit="kN"
             value={l.Cu ? kN(l.Cu) : undefined}
             onChange={(v) => set({ Cu: v * 1000 })}
@@ -142,6 +158,7 @@ function LagerEingabe(props: {
             <NumberField
               key={key}
               label={KATALOG_LABEL[key]}
+              kurz={KATALOG_KURZ[key]}
               unit={key === 'alpha' ? '°' : undefined}
               value={l[key]}
               onChange={(v) => set({ [key]: v })}
@@ -155,8 +172,84 @@ function LagerEingabe(props: {
   );
 }
 
-/** Bearbeitungsseite des Moduls Lager (setzt eine angelegte Lagerung voraus) */
+type LSchritt = 'lasten' | 'anf' | 'A' | 'B' | 'ergebnis';
+const L_SCHRITTE: LSchritt[] = ['lasten', 'anf', 'A', 'B', 'ergebnis'];
+const L_TITEL: Record<LSchritt, string> = { lasten: 'Lasten', anf: 'Anforderungen', A: 'Lager A', B: 'Lager B', ergebnis: 'Ergebnis' };
+/** Schritt, in dem ein Standardwert der Lagerung eingegeben wird */
+function lSchrittVon(k: string): LSchritt {
+  if (k.startsWith('A.')) return 'A';
+  if (k.startsWith('B.')) return 'B';
+  if (['anordnung', 'festlager', 'KA', 'stossfaktor'].includes(k)) return 'lasten';
+  return 'anf';
+}
+function lagerSchritte(p: Welle): SchrittInfo[] {
+  const l = p.lagerung!;
+  const offen = offeneStandardKeys(l.standard, l, lagerStandardPasst(p, l));
+  const r = lagerErgebnis(p);
+  const weiter = l.fortschritt ?? -1;
+  return L_SCHRITTE.map((id, i) => ({ titel: L_TITEL[id], fertig: weiter >= i && (id !== 'ergebnis' || (!!r && !r.fehler)), offen: offen.filter((k) => lSchrittVon(k) === id).length }));
+}
+
+/** Bearbeitungsseite des Moduls Lager (setzt eine angelegte Lagerung voraus): eine Schrittkarte, nach „Fertig“ kompakt */
 export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
+  const l = p.lagerung!;
+  const setL = (patch: Partial<Lagerauslegung>) => set({ lagerung: { ...l, ...patch } });
+  const fertig = (l.fortschritt ?? -1) >= L_SCHRITTE.length - 1;
+  const [ansicht, setAnsicht] = useState<{ a: Ansicht; start?: number }>(() => ({ a: fertig ? 'kompakt' : 'bearbeiten' }));
+  const schritte = lagerSchritte(p);
+  const stellen = lagerPruefstellen(p);
+  const massgebend = stellen.reduce((b, x) => ((x.auslastung ?? 0) > (b.auslastung ?? 0) ? x : b), stellen[0]);
+  const r = lagerErgebnis(p);
+  return (
+    <SchrittKarte
+      ansicht={ansicht.a}
+      setAnsicht={(a) => setAnsicht({ a })}
+      zuklappbar={false}
+      fertig={fertig}
+      kopf={
+        <>
+          <span className="fold-title">Lagerung</span>
+          <span className="fold-meta">{[ANORDNUNG_NAME[l.anordnung], l.A.bezeichnung, l.B.bezeichnung].filter(Boolean).join(' · ')}</span>
+        </>
+      }
+      status={massgebend && <PruefStatusKopf {...massgebend} />}
+      kompakt={<KompaktAnsicht schritte={schritte.map((x, i) => ({ ...x, inhalt: <LagerSchritt p={p} set={set} id={L_SCHRITTE[i]} /> }))} onSchritt={(i) => setAnsicht({ a: 'bearbeiten', start: i })} />}
+      gefuehrt={
+        <LagerGefuehrt key={ansicht.start ?? -1} schritte={schritte} start={ansicht.start} fortschritt={l.fortschritt} setFortschritt={(fortschritt) => setL({ fortschritt })} fertigOk={!!r && !r.fehler} onFertig={() => setAnsicht({ a: 'kompakt' })}>
+          {(i) => <LagerSchritt p={p} set={set} id={L_SCHRITTE[i]} />}
+        </LagerGefuehrt>
+      }
+    />
+  );
+}
+
+function LagerGefuehrt(props: { schritte: SchrittInfo[]; start?: number; fortschritt?: number; setFortschritt: (n: number) => void; fertigOk: boolean; onFertig: () => void; children: (i: number) => ReactNode }) {
+  const [aktiv, setAktiv] = useSchritt(props.schritte, props.fortschritt, props.setFortschritt, props.start);
+  return (
+    <Schrittfolge
+      schritte={props.schritte}
+      aktiv={aktiv}
+      onWahl={setAktiv}
+      abschluss={
+        <button
+          className="primary"
+          disabled={!props.fertigOk}
+          onClick={() => {
+            props.setFortschritt(props.schritte.length - 1);
+            props.onFertig();
+          }}
+        >
+          <Icon name="check" /> Fertig
+        </button>
+      }
+    >
+      {props.children(aktiv)}
+    </Schrittfolge>
+  );
+}
+
+/** Inhalt eines Lagerschritts; dieselbe Komponente zeichnet geführt und (im Kontext Kompakt) kompakt */
+function LagerSchritt({ p, set, id }: { p: Welle; set: (patch: Partial<Welle>) => void; id: LSchritt }) {
   const l = p.lagerung!;
   const setL = (patch: Partial<Lagerauslegung>) => set({ lagerung: { ...l, ...patch } });
   const std = markierer(l, l.standard, (patch) => setL(patch as Partial<Lagerauslegung>));
@@ -169,20 +262,19 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
   const setS = (patch: Partial<Lagerauslegung['schmierung']>) => setL({ schmierung: { ...sm, ...patch } });
   const kollektivDa = !!p.lastkollektiv;
   const erweitert = l.rechnung === 'erweitert';
+  const passt = lagerStandardPasst(p, l);
+  const leiste = id !== 'ergebnis' && <StandardLeiste std={l.standard} obj={l} passt={(k) => passt(k) && lSchrittVon(k) === id} setze={(standard) => setL({ standard })} patch={(x) => setL(x as Partial<Lagerauslegung>)} />;
 
-  return (
-    <section className="card">
-      <div className="card-body">
-        <Bereiche schluessel="lagerung">
+  if (id === 'lasten')
+    return (
+      <>
         <Explain title="Was hier berechnet wird">
           Für die beiden Lagerstellen A und B werden die äquivalente Belastung, die nominelle Lebensdauer L10h und auf Wunsch,
           mit Schmierung und Ermüdungsgrenzbelastung Cu, die erweiterte Lebensdauer Lnmh nach DIN ISO 281 berechnet, dazu die statische
           Tragsicherheit S0 nach DIN ISO 76. Die Lagerkräfte kommen aus dem Entwurf, die Bohrungen aus den Lagersitzen der
           Gestaltung. Tragzahlen und Kennwerte stehen im Wälzlagerkatalog des Herstellers.
         </Explain>
-
-        <StandardLeiste std={l.standard} obj={l} passt={lagerStandardPasst(p, l)} setze={(standard) => setL({ standard })} patch={(x) => setL(x as Partial<Lagerauslegung>)} />
-        <Kopf titel="Lagerung und Lasten" info={`${ANORDNUNG_NAME[l.anordnung]}${p.drehzahl ? ` · n = ${fmt(p.drehzahl)} 1/min` : ''}`} />
+        {leiste}
         <div className="grid three">
           <BildWahl
             label="Anordnung"
@@ -208,7 +300,7 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
               onChange={(festlager) => setL({ festlager })}
             />
           )}
-          <Uebernommen label="Drehzahl n" unit="1/min" wert={p.drehzahl ? fmt(p.drehzahl) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Umrechnung der Lebensdauer in Stunden." />} />
+          <Uebernommen label="Drehzahl n" kurz="n" unit="1/min" wert={p.drehzahl ? fmt(p.drehzahl) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Umrechnung der Lebensdauer in Stunden." />} />
           {ausEntwurf && <LastfaktorenAusEntwurf welleId={p.id} werte={p.entwurf!} />}
         </div>
         {ausEntwurf ? (
@@ -217,10 +309,11 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
           )
         ) : (
           <div className="grid three">
-            <NumberField label={<>Radialkraft F<sub>rA</sub></>} unit="N" value={l.eigen.FrA} min={0} onChange={(FrA) => setL({ eigen: { ...l.eigen, FrA } })} />
-            <NumberField label={<>Radialkraft F<sub>rB</sub></>} unit="N" value={l.eigen.FrB} min={0} onChange={(FrB) => setL({ eigen: { ...l.eigen, FrB } })} />
+            <NumberField label={<>Radialkraft F<sub>rA</sub></>} kurz={<>F<sub>rA</sub></>} unit="N" value={l.eigen.FrA} min={0} onChange={(FrA) => setL({ eigen: { ...l.eigen, FrA } })} />
+            <NumberField label={<>Radialkraft F<sub>rB</sub></>} kurz={<>F<sub>rB</sub></>} unit="N" value={l.eigen.FrB} min={0} onChange={(FrB) => setL({ eigen: { ...l.eigen, FrB } })} />
             <NumberField
               label={<>Axialkraft K<sub>a</sub></>}
+              kurz={<>K<sub>a</sub></>}
               unit="N"
               value={l.eigen.Ka}
               onChange={(Ka) => setL({ eigen: { ...l.eigen, Ka } })}
@@ -230,28 +323,12 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
           </div>
         )}
 
-        {lagerVorauswahl(p) && <Kopf titel="Vorauswahl aus dem Katalog" />}
-        <Vorauswahl p={p} />
-        <Kopf id="lager" titel="Lager A und B" info={[l.A.bezeichnung, l.B.bezeichnung].filter(Boolean).join(' · ') || undefined} />
-
-        <div className="grid two lager-grid">
-          {(['A', 'B'] as const).map((k) => (
-            <LagerEingabe
-              key={k}
-              k={k}
-              p={p}
-              lager={l[k]}
-              rolle={rolle(k)}
-              erweitert={l.rechnung === 'erweitert'}
-              std={std}
-              onChange={(neu) => setL({ [k]: neu })}
-              onKopie={k === 'B' ? () => setL({ B: { ...l.A, d: l.B.d, bezeichnung: l.A.bezeichnung } }) : undefined}
-            />
-          ))}
-        </div>
-        {p.gestaltung && <GestaltungUebernahme p={p} set={set} />}
-
-        <Kopf titel={erweitert ? 'Anforderungen und Schmierung' : 'Anforderungen'} info={`${erweitert ? 'Lnmh' : 'L10h'} ≥ ${fmt(p.Lh, 0)} h · ${l.zuverlaessigkeit} %`} />
+      </>
+    );
+  if (id === 'anf')
+    return (
+      <>
+        {leiste}
         <div className="grid three">
           <SelectField
             label="Lebensdauer"
@@ -270,9 +347,10 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
               />
             }
           />
-          <Uebernommen label={<>Lebensdauer L<sub>h</sub></>} unit="h" wert={fmt(p.Lh, 0)} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Grenze für den Nachweis der Lebensdauer." />} />
+          <Uebernommen label={<>Lebensdauer L<sub>h</sub></>} kurz={<>L<sub>h</sub></>} unit="h" wert={fmt(p.Lh, 0)} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Grenze für den Nachweis der Lebensdauer." />} />
           <SelectField
             label="Zuverlässigkeit"
+            kurz="Zuverl."
             value={l.zuverlaessigkeit}
             options={ZUVERLAESSIGKEITEN.map((z) => ({ value: z, label: `${fmt(z)} %${z === 90 ? ' (L10)' : ''}` }))}
             onChange={(zuverlaessigkeit) => setL({ zuverlaessigkeit })}
@@ -281,6 +359,7 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
           />
           <SelectField
             label="Betriebsart (statisch)"
+            kurz="Betrieb"
             value={l.s0Betrieb}
             options={(['normal', 'leise', 'stoss'] as const).map((b) => ({ value: b, label: S0_BETRIEB_NAME[b] }))}
             onChange={(s0Betrieb) => setL({ s0Betrieb })}
@@ -303,19 +382,21 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
             <>
               <SelectField
                 label="Ölsorte"
+                kurz="Öl"
                 value={sm.vg}
                 options={ISO_VG.map(([vg]) => ({ value: vg, label: `ISO VG ${vg}` }))}
                 onChange={(vg) => setS({ vg })}
                 standard={std('schmierung.vg', sm.vg)}
                 hint={<Hilfe was="Viskositätsklasse des Öls, bei Fett die Grundölviskosität." woher="Getriebehersteller oder Aufgabenstellung; Industriegetriebe meist ISO VG 220 oder 320." wofuer="Betriebsviskosität und damit die erweiterte Lebensdauer." />}
               />
-              <NumberField label="Betriebstemperatur" unit="°C" value={sm.t} onChange={(t) => setS({ t })} standard={std('schmierung.t', sm.t)} hint={<Hilfe was="Temperatur des Lagers im Betrieb." woher="Ohne Angabe 70 °C für Getriebe." wofuer="Umrechnung der Ölviskosität." />} />
+              <NumberField label="Betriebstemperatur" kurz="t" unit="°C" value={sm.t} onChange={(t) => setS({ t })} standard={std('schmierung.t', sm.t)} hint={<Hilfe was="Temperatur des Lagers im Betrieb." woher="Ohne Angabe 70 °C für Getriebe." wofuer="Umrechnung der Ölviskosität." />} />
             </>
           ) : (
-            <NumberField label="Betriebsviskosität ν" unit="mm²/s" value={sm.nu} min={0} onChange={(nu) => setS({ nu })} hint={<Hilfe was="Kinematische Viskosität bei Betriebstemperatur." woher="Datenblatt des Schmierstoffs (Viskosität-Temperatur-Diagramm)." />} />
+            <NumberField label="Betriebsviskosität ν" kurz="ν" unit="mm²/s" value={sm.nu} min={0} onChange={(nu) => setS({ nu })} hint={<Hilfe was="Kinematische Viskosität bei Betriebstemperatur." woher="Datenblatt des Schmierstoffs (Viskosität-Temperatur-Diagramm)." />} />
           )}
           <NumberField
             label={<>Verunreinigung e<sub>C</sub></>}
+            kurz={<>e<sub>C</sub></>}
             value={sm.eC}
             min={0}
             onChange={(eC) => setS({ eC })}
@@ -331,7 +412,27 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
         </div>
         {erweitert && sm.eingabe === 'vg' && <DerivedBar titel="Schmierung" items={[{ key: 'nu', sym: 'ν', wert: betriebsviskositaet(sm), digits: 1, einheit: 'mm²/s', info: `ISO VG ${sm.vg} bei ${fmt(sm.t)} °C, Näherung für Mineralöl` }]} />}
 
-        <Kopf titel="Ergebnis" info={r && !r.fehler ? (r.ok ? 'erfüllt' : 'nicht erfüllt') : undefined} />
+      </>
+    );
+  if (id === 'A' || id === 'B')
+    return (
+      <>
+        {leiste}
+        <LagerEingabe
+          k={id}
+          p={p}
+          lager={l[id]}
+          rolle={rolle(id)}
+          erweitert={erweitert}
+          std={std}
+          onChange={(neu) => setL({ [id]: neu })}
+          onKopie={id === 'B' ? () => setL({ B: { ...l.A, d: l.B.d, bezeichnung: l.A.bezeichnung } }) : undefined}
+          ziel={<Vorauswahl p={p} k={id} />}
+        />
+      </>
+    );
+  return (
+    <>
         {!r ? null : r.fehler ? (
           <FehlendeLagerwerte p={p} r={r} />
         ) : (
@@ -366,9 +467,8 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
             />
           </>
         )}
-        </Bereiche>
-      </div>
-    </section>
+      <NurGefuehrt>{p.gestaltung && <GestaltungUebernahme p={p} set={set} />}</NurGefuehrt>
+    </>
   );
 }
 
@@ -462,69 +562,43 @@ export function lagerItems(s: LagerstellenErgebnis, n: number): Derived[] {
 }
 
 /** Erforderliche Tragzahlen für die Auswahl im Katalog, bevor Lagerdaten eingegeben sind */
-function Vorauswahl({ p }: { p: Welle }) {
+/** Zielwerte der Vorauswahl für ein Lager: C und C0, die das Katalogslager mindestens haben muss */
+function Vorauswahl({ p, k }: { p: Welle; k: 'A' | 'B' }) {
   const v = lagerVorauswahl(p);
   if (!v) return null;
+  const z = v[k];
   // κ vorab mit geschätztem Teilkreis d_m ≈ 1,45·d (Mittel aus Bohrung und Außendurchmesser üblicher Reihen)
   const n = p.drehzahl ?? 0;
   const nu = betriebsviskositaet(p.lagerung!.schmierung);
-  const kappaSchaetzung = p.lagerung!.rechnung !== 'erweitert' ? [] : (['A', 'B'] as const)
-    .map((k) => {
-      const d = lagersitz(p, k)?.d ?? p.lagerung![k].d;
-      const dm = 1.45 * d;
-      return { k, dm, kappa: d > 0 ? nu / bezugsviskositaet(n, dm) : Infinity };
-    })
-    .filter((x) => x.kappa < 1);
-  const zeile = (label: ReactNode, f: (k: 'A' | 'B') => ReactNode) => (
-    <tr>
-      <th scope="row">{label}</th>
-      <td className="num">{f('A')}</td>
-      <td className="num">{f('B')}</td>
-    </tr>
-  );
+  const d = lagersitz(p, k)?.d ?? p.lagerung![k].d;
+  const dm = 1.45 * d;
+  const kappa = p.lagerung!.rechnung === 'erweitert' && d > 0 ? nu / bezugsviskositaet(n, dm) : Infinity;
   return (
-    <>
-      <div className="table-wrap">
-        <table className="values lager-tabelle">
-          <thead>
-            <tr>
-              <th />
-              <th className="num">Lager A</th>
-              <th className="num">Lager B</th>
-            </tr>
-          </thead>
-          <tbody>
-            {zeile(<>Bauart (unten gewählt)</>, (k) => <>{BAUART_NAME[p.lagerung![k].bauart]}, p = {v[k].p === 3 ? '3' : '10/3'}</>)}
-            {zeile(<>F<sub>r,eq</sub> / F<sub>a,max</sub> in N</>, (k) => `${fmt(v[k].FrEq, 0)} / ${fmt(v[k].FaMax, 0)}`)}
-            {zeile(<>C<sub>erf</sub> in kN</>, (k) => fmt(v[k].Cerf / 1000, 1))}
-            {zeile(<>C<sub>0,erf</sub> in kN</>, (k) => fmt(v[k].C0erf / 1000, 1))}
-          </tbody>
-        </table>
+    <NurGefuehrt>
+      <div className="lager-ziel">
+        Gesucht: C ≥ {fmt(z.Cerf / 1000, 1)} kN · C<sub>0</sub> ≥ {fmt(z.C0erf / 1000, 1)} kN{d > 0 && <> · d = {fmt(d)} mm</>}
+        <Explain>
+          Im Katalog das kleinste Lager der gewählten Bauart mit passender Bohrung, C ≥ C<sub>erf</sub> und C<sub>0</sub> ≥ C<sub>0,erf</sub> suchen und eintragen.
+          C<sub>erf</sub> = F<sub>r,eq</sub>·(L<sub>req</sub>/a<sub>1</sub>)<sup>1/p</sup> mit F<sub>r,eq</sub> = {fmt(z.FrEq, 0)} N, p = {z.p === 3 ? '3' : '10/3'} und L<sub>req</sub> = 60·n·L<sub>h</sub>/10⁶ = {fmt(z.L10req, 1)}·10⁶ Umdrehungen;
+          C<sub>0,erf</sub> = S<sub>0</sub>·F<sub>r</sub> mit der Höchstlast. Nur aus der Radialkraft und ohne a<sub>ISO</sub>: Bei Axialkraft (hier bis {fmt(z.FaMax, 0)} N) ist P größer, dann ein Lager mit Reserve wählen.
+        </Explain>
       </div>
-      <Hinweise
-        liste={[
-          {
-            art: 'info',
-            text: (
-              <>
-                Im Katalog das kleinste Lager der gewählten Bauart mit passender Bohrung, C ≥ C<sub>erf</sub> und C<sub>0</sub> ≥ C<sub>0,erf</sub> suchen und unten eintragen.
-                C<sub>erf</sub> = F<sub>r,eq</sub>·(L<sub>req</sub>/a<sub>1</sub>)<sup>1/p</sup> mit L<sub>req</sub> = 60·n·L<sub>h</sub>/10⁶ = {fmt(v.A.L10req, 1)}·10⁶ Umdrehungen, C<sub>0,erf</sub> = S<sub>0</sub>·F<sub>r</sub> mit der Höchstlast.
-                Nur aus der Radialkraft und ohne a<sub>ISO</sub>: Bei Axialkraft ist P größer, dann ein Lager mit Reserve wählen. Der genaue Nachweis folgt unten mit den Katalogwerten.
-              </>
-            ),
-          },
-          ...kappaSchaetzung.map(({ k, kappa, dm }) => ({
-            art: 'warn' as const,
-            text: (
-              <>
-                Lager {k}: Schmierfilm voraussichtlich zu dünn, κ ≈ {fmt(kappa, 2)} (n = {fmt(n)} 1/min, d<sub>m</sub> ≈ {fmt(dm, 0)} mm geschätzt, ν = {fmt(nu, 1)} mm²/s).
-                a<sub>ISO</sub> mindert die Lebensdauer dann deutlich unter L<sub>10h</sub>; C mit Reserve wählen oder zäheres Öl vorsehen.
-              </>
-            ),
-          })),
-        ]}
-      />
-    </>
+      {kappa < 1 && (
+        <Hinweise
+          liste={[
+            {
+              art: 'warn',
+              text: (
+                <>
+                  Schmierfilm voraussichtlich zu dünn, κ ≈ {fmt(kappa, 2)} (n = {fmt(n)} 1/min, d<sub>m</sub> ≈ {fmt(dm, 0)} mm geschätzt, ν = {fmt(nu, 1)} mm²/s). a<sub>ISO</sub> mindert die Lebensdauer
+                  dann deutlich unter L<sub>10h</sub>; C mit Reserve wählen oder zäheres Öl vorsehen.
+                </>
+              ),
+            },
+          ]}
+        />
+      )}
+    </NurGefuehrt>
   );
 }
 

@@ -9,6 +9,7 @@ import { Ergebnis } from './ergebnis';
 import { Icon } from './Icons';
 import { nennText, zulaessigText } from './spezText';
 import { AbschnittKarte, GesamtKarte, type SpezAktionen } from './SpezifikationSchritte';
+import type { Ansicht } from './schritte';
 import { fmt } from './format';
 import { Collapsible, Explain, Hilfe } from './help';
 import type { Welle } from './model';
@@ -353,6 +354,7 @@ export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<
   const std = markierer(s, s.standard, (patch) => setS(patch as Partial<SpezifikationEinstellungen>));
   const d = spezifikationsDaten(p);
   const [offen, setOffen] = useState<string>();
+  const [modus, setModus] = useState<{ a?: Ansicht; start?: number }>({});
   const g = p.gestaltung;
   const k = g ? kontur(g.abschnitte) : [];
   const konturText = g?.abschnitte.length ? `${g.abschnitte.length} Abschnitte, L = ${fmt(k.reduce((m, x) => Math.max(m, x.x1), 0), 1)} mm` : undefined;
@@ -384,6 +386,7 @@ export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<
   const gesamt = d.eigenschaften.filter((x) => !x.abschnittId);
   const oeffne = (id?: string) => {
     setOffen(id);
+    setModus({});
     if (id) requestAnimationFrame(() => document.getElementById(`spez-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
   const offenGesamt = d.eigenschaften.filter(istOffen).length;
@@ -545,6 +548,8 @@ export function SpezifikationSeite({ p, set }: { p: Welle; set: (patch: Partial<
                   geo={s.geo}
                   akt={akt}
                   offen={offen === a.id}
+                  modus={modus}
+                  setModus={setModus}
                   onOffen={(o) => oeffne(o ? a.id : undefined)}
                   naechster={naechste ? naechste.name : gesamt.length ? 'Welle gesamt' : undefined}
                   onFertig={() => oeffne(naechste ? naechste.id : gesamt.length ? 'gesamt' : undefined)}

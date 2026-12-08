@@ -11,6 +11,7 @@ import { Collapsible, Explain, Hilfe } from './help';
 import { kerbLabel } from './labels';
 import { deffWirksam, kerbstellenStatus, querschnittAusKerbstelle, querschnittListe, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
 import { QuerschnittKompakt, SectionWizard } from './SectionEditor';
+import { SchrittKarte, type Ansicht } from './schritte';
 import { Hinweise, Checkbox, Field, HerkunftWahl, NumberField, SelectField, StandardLeiste, PruefStatusKopf, Uebernommen } from './ui';
 import { querschnittPruefstellen, type Pruefstelle } from './pruefstellen';
 import { Hinzufuegen, ListenWerkzeug } from './liste';
@@ -22,7 +23,6 @@ import { markierer } from './standard';
 
 const GRUPPEN = Object.keys(MATERIAL_GROUP_LABELS) as MaterialGroup[];
 
-type Ansicht = 'zu' | 'kompakt' | 'bearbeiten';
 
 /** Einmal mit „Fertig“ abgeschlossene Querschnitte öffnen kompakt, alle anderen geführt */
 const fertig = (q: Querschnitt) => (q.fortschritt ?? -1) >= 3;
@@ -380,47 +380,27 @@ function QuerschnittKarte(props: {
   onDuplicate: () => void;
   onRemove: () => void;
 }) {
-  const { p, q, ansicht } = props;
-  const offen = ansicht !== 'zu';
-
+  const { p, q } = props;
+  const w = wirksam(p, q);
   return (
-    <section id={`qs-${q.id}`} className={`card fold qs ${ansicht}`}>
-      <div className="fold-head-row">
-        <button className="fold-head" aria-expanded={offen} onClick={() => props.setAnsicht(offen ? 'zu' : fertig(q) ? 'kompakt' : 'bearbeiten')}>
-          <span className="chevron" aria-hidden>▸</span>
+    <SchrittKarte
+      id={`qs-${q.id}`}
+      ansicht={props.ansicht}
+      setAnsicht={(a) => props.setAnsicht(a)}
+      fertig={fertig(q)}
+      kopf={
+        <>
           <span className={`k-tag ${props.pruefstelle.status}`}>{props.kennung}</span>
-          <span className="fold-title">{wirksam(p, q).name}</span>
+          <span className="fold-title">{w.name}</span>
           <span className="fold-meta">
-            {kerbLabel(wirksam(p, q).notch.kind)}, d = {fmt(wirksam(p, q).d)} mm{q.geoQuelle === 'gestaltung' && p.gestaltung ? ' · aus Gestaltung' : ''}
+            {kerbLabel(w.notch.kind)}, d = {fmt(w.d)} mm{q.geoQuelle === 'gestaltung' && p.gestaltung ? ' · aus Gestaltung' : ''}
           </span>
-        </button>
-        <div className="qs-status">
-          <PruefStatusKopf {...props.pruefstelle} />
-          {ansicht === 'bearbeiten' ? (
-            fertig(q) && (
-              <button onClick={() => props.setAnsicht('kompakt')} title="Nur die Eingabefelder, ohne Erklärungen">
-                Kompakt
-              </button>
-            )
-          ) : (
-            <button className={fertig(q) ? undefined : 'primary'} onClick={() => props.setAnsicht('bearbeiten')} title="Schritt für Schritt mit Erklärungen">
-              Schritte
-            </button>
-          )}
-          <ListenWerkzeug was="Querschnitt" i={0} n={1} onDuplizieren={props.onDuplicate} onLoeschen={props.onRemove} />
-        </div>
-      </div>
-
-      {ansicht === 'kompakt' && (
-        <div className="fold-body kompakt-body">
-          <QuerschnittKompakt projekt={p} querschnitt={q} onChange={props.onChange} onSchritt={(i) => props.setAnsicht('bearbeiten', i)} />
-        </div>
-      )}
-      {ansicht === 'bearbeiten' && (
-        <div className="fold-body">
-          <SectionWizard key={props.start ?? -1} projekt={p} querschnitt={q} onChange={props.onChange} onConfirm={props.onConfirm} naechster={props.naechster} start={props.start} />
-        </div>
-      )}
-    </section>
+        </>
+      }
+      status={<PruefStatusKopf {...props.pruefstelle} />}
+      werkzeug={<ListenWerkzeug was="Querschnitt" i={0} n={1} onDuplizieren={props.onDuplicate} onLoeschen={props.onRemove} />}
+      kompakt={<QuerschnittKompakt projekt={p} querschnitt={q} onChange={props.onChange} onSchritt={(i) => props.setAnsicht('bearbeiten', i)} />}
+      gefuehrt={<SectionWizard key={props.start ?? -1} projekt={p} querschnitt={q} onChange={props.onChange} onConfirm={props.onConfirm} naechster={props.naechster} start={props.start} />}
+    />
   );
 }

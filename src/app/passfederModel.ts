@@ -110,6 +110,8 @@ export interface Verbindung {
   standard?: Standardwerte;
   name: string;
   art: VerbindungsArt;
+  /** höchster erledigter Schritt der geführten Eingabe; nach „Fertig“ öffnet die Verbindung kompakt */
+  fortschritt?: number;
   /** Last des Entwurfs, an der die Nabe sitzt (Lage und Drehmoment) */
   lastId?: string;
   /** Abschnitt der Gestaltung, in den die Verbindung übernommen wird (ohne Last; mit Last gilt deren Lage) */

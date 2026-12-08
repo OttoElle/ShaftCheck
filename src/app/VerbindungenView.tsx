@@ -2,7 +2,7 @@
  * Modul Verbindungen: Welle-Nabe-Verbindungen. Passfeder nach DIN 6892 (Methode B), Pressverband nach DIN 7190-1,
  * Profilwelle (Keilwelle DIN ISO 14, Zahnwelle DIN 5480) mit der Flankenpressung nach Roloff/Matek.
  */
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import {
   DIN5480_MODULN,
   FUEGETEMPERATUREN,
@@ -27,9 +27,10 @@ import { fmt, fmtN, fmtS } from './format';
 import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
 import { uid, type Welle, type Zeitverlauf } from './model';
-import { markierer, type StandardMarke } from './standard';
+import { markierer, offeneStandardKeys, type StandardMarke } from './standard';
+import { KompaktAnsicht, NurGefuehrt, SchrittKarte, Schrittfolge, useSchritt, type Ansicht, type SchrittInfo } from './schritte';
 import { ART_NAME, verbindungStandard, mindestwerte, type MindestKey, freieLasten, freiePassfedern, inGestaltung, lastwechsel, verbindungStandardPasst, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, wellenseite, type WnvElement, type Verbindung, type PfWerkstoffEingabe, pvArtFuer, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
-import { Hinweise, Mindestwerte, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, PruefStatusKopf, Uebernommen, ZeilenWahl, type Wertetabelle } from './ui';
+import { Hinweise, Mindestwerte, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, PruefStatusKopf, Uebernommen, ZeilenWahl, type Hinweis, type Wertetabelle } from './ui';
 import { href } from './navigation';
 import { RZ_TABELLE } from './tabellen';
 import { Lastfaktoren, LastfaktorenAusEntwurf } from './Lastfaktoren';
@@ -38,7 +39,6 @@ import { Befunde } from './befund';
 import { Ergebnis } from './ergebnis';
 import { verbindungPruefstellen, type Pruefstelle } from './pruefstellen';
 import { verbindungBefunde } from './verbindungBefund';
-import { AlleKlappen, Bereiche, Kopf, useEingeklappt } from './bereiche';
 import { NABEN_WERKSTOFFE, NabenWerkstoffTabelle, type NabenWerkstoff } from './werkstoffWahl';
 import { LaengenDiagramm, UebermassDiagramm } from './ergebnisDiagramme';
 import { KeilwellenTabelle, ZahnwellenTabelle } from './profilWahl';
@@ -67,7 +67,7 @@ const MINDEST_LABEL: Record<MindestKey, (v: Verbindung) => ReactNode> = {
 };
 const MINDEST_EINHEIT: Partial<Record<MindestKey, string>> = { l: 'mm', d: 'mm', D: 'mm', U: 'µm' };
 
-function WerkstoffEingabe<T extends PfWerkstoffEingabe>(props: { titel: string; teil: PassfederBauteil; w: T; onChange: (w: T) => void; fS?: boolean; children?: ReactNode }) {
+function WerkstoffEingabe<T extends PfWerkstoffEingabe>(props: { titel: string; kurz?: string; teil: PassfederBauteil; w: T; onChange: (w: T) => void; fS?: boolean; children?: ReactNode }) {
   const { w } = props;
   const std = useContext(VStd);
   const gruppen = (Object.keys(PF_GRUPPE_NAME) as PassfederWerkstoffGruppe[]).filter((g) => stuetzfaktoren(props.teil, g));
@@ -84,6 +84,7 @@ function WerkstoffEingabe<T extends PfWerkstoffEingabe>(props: { titel: string; 
     <div className="grid three">
       <Field
         label={props.titel}
+        kurz={props.kurz}
         tabelle={(schliessen) => (
           <NabenWerkstoffTabelle
             teil={props.teil}
@@ -123,6 +124,7 @@ function WerkstoffEingabe<T extends PfWerkstoffEingabe>(props: { titel: string; 
         <>
           <SelectField
             label="Werkstoffgruppe"
+            kurz="Gruppe"
             value={w.gruppe}
             options={gruppen.map((g) => ({ value: g, label: PF_GRUPPE_NAME[g] }))}
             onChange={(gruppe) => props.onChange({ ...w, gruppe, fS: stuetzfaktoren(props.teil, gruppe)?.fS[0] ?? w.fS, ...art(gruppe, w.R) })}
@@ -135,6 +137,7 @@ function WerkstoffEingabe<T extends PfWerkstoffEingabe>(props: { titel: string; 
       )}
       <NumberField
         label={w.gruppe === 'gjl' ? <>Zugfestigkeit R<sub>m</sub></> : <>Streckgrenze R<sub>e</sub></>}
+        kurz={w.gruppe === 'gjl' ? <>R<sub>m</sub></> : <>R<sub>e</sub></>}
         unit="N/mm²"
         value={w.R}
         min={0}
@@ -145,6 +148,7 @@ function WerkstoffEingabe<T extends PfWerkstoffEingabe>(props: { titel: string; 
       {mitFS && (
         <NumberField
           label={<>Stützfaktor f<sub>S</sub></>}
+          kurz={<>f<sub>S</sub></>}
           value={w.fS}
           min={1}
           onChange={(fS) => props.onChange({ ...w, fS })}
@@ -180,6 +184,35 @@ export function passfederItems(e: VerbindungsErgebnis): Derived[] {
   ];
 }
 
+/** Schritte einer Verbindung je nach Art */
+type VSchritt = 'art' | 'last' | 'passung' | 'werkstoff' | 'fuegen' | 'profil' | 'ergebnis';
+const V_SCHRITT: Record<VSchritt, string> = { art: 'Art und Maße', last: 'Belastung', passung: 'Passung', werkstoff: 'Werkstoffe', fuegen: 'Fügen', profil: 'Profil und Werkstoff', ergebnis: 'Ergebnis' };
+function vSchrittIds(v: Verbindung): VSchritt[] {
+  if (v.art === 'pressverband') return ['art', 'last', 'passung', 'werkstoff', 'fuegen', 'ergebnis'];
+  if (v.art === 'profil') return ['art', 'last', 'profil', 'ergebnis'];
+  return ['art', 'last', 'werkstoff', 'ergebnis'];
+}
+/** Schritt, in dem ein Standardwert eingegeben wird */
+function vSchrittVon(pfad: string, v: Verbindung): VSchritt {
+  if (pfad === 'D' || pfad === 'a0Rel') return 'art';
+  if (['NL', 'KA', 'stossfaktor'].includes(pfad)) return 'last';
+  if (pfad === 'pv.RzA' || pfad === 'pv.RzI') return 'passung';
+  if (pfad === 'pv.tAzul') return 'fuegen';
+  if (v.art === 'profil') return 'profil';
+  return 'werkstoff';
+}
+function verbindungSchritte(p: Welle, v: Verbindung, el: WnvElement | undefined, e: VerbindungsErgebnis): SchrittInfo[] {
+  const ids = vSchrittIds(v);
+  const passt = verbindungStandardPasst(p, v, el);
+  const offen = offeneStandardKeys(v.standard, v, passt);
+  const weiter = v.fortschritt ?? -1;
+  return ids.map((id, i) => ({
+    titel: V_SCHRITT[id],
+    fertig: weiter >= i && (id !== 'ergebnis' || e.ok !== undefined),
+    offen: offen.filter((k) => vSchrittVon(k, v) === id).length,
+  }));
+}
+
 function VerbindungKarte(props: {
   pruefstelle: Pruefstelle;
   p: Welle;
@@ -192,8 +225,10 @@ function VerbindungKarte(props: {
   n: number;
   onVerschieben: (d: -1 | 1) => void;
   onDuplizieren: () => void;
+  ansicht: Ansicht;
+  start?: number;
+  setAnsicht: (a: Ansicht, schritt?: number) => void;
 }) {
-  const [zu, umschalten] = useEingeklappt(`verbindung:${props.v.id}`);
   const { p, v, el } = props;
   const set = (patch: Partial<Verbindung>) => props.onChange({ ...v, ...patch });
   const std = markierer(v, v.standard, (patch) => set(patch as Partial<Verbindung>));
@@ -218,40 +253,29 @@ function VerbindungKarte(props: {
       : v.art === 'pressverband'
         ? <>Pressverband {e.pv?.passung ?? ''}, l = {fmt(l)} mm</>
         : <>{e.pw?.bezeichnung ?? 'Profilwelle'}, l = {fmt(l)} mm</>;
-  const titel: ReactNode = (
-    <>
-      {v.name} <span className="muted">d = {fmt(d)} mm{kurz && <>, {kurz}</>}</span>
-    </>
-  );
   const laengeLabel = v.art === 'passfeder' ? 'Passfederlänge l' : v.art === 'pressverband' ? 'Fugenlänge lF' : 'tragende Länge L';
-  return (
-    <section className="card verbindung">
-      <div className="card-body">
-        <div className="lager-kopf">
-          <h3 className="klappbar" onClick={umschalten} title={zu ? 'Aufklappen' : 'Einklappen'}>
-            <span className="k-tag">{props.pruefstelle.kennung}</span> {titel}
-          </h3>
-          <div className="actions">
-            <PruefStatusKopf {...props.pruefstelle} />
-            <ListenWerkzeug was="Verbindung" i={props.i} n={props.n} onVerschieben={props.onVerschieben} onDuplizieren={props.onDuplizieren} zu={zu} onEinklappen={umschalten} onLoeschen={props.onRemove} />
-          </div>
-        </div>
-        {!zu && (<Bereiche schluessel={`v:${v.id}`}>
-
-        <StandardLeiste std={v.standard} obj={v} passt={verbindungStandardPasst(p, v, el)} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Verbindung>)} />
-        <Kopf titel="Art und Maße" info={`${ART_NAME[v.art]} · d = ${fmt(d, 0)} mm`} />
+  const schritte = verbindungSchritte(p, v, el, e);
+  const ids = vSchrittIds(v);
+  const passt = verbindungStandardPasst(p, v, el);
+  const inhalt = (id: VSchritt) => (
+    <>
+      {id !== 'ergebnis' && <StandardLeiste std={v.standard} obj={v} passt={(k) => passt(k) && vSchrittVon(k, v) === id} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Verbindung>)} />}
+      {id === 'art' && (
+        <>
         <BildWahl
           label="Art"
           value={v.art}
           options={(Object.keys(ART_NAME) as VerbindungsArt[]).map((a) => ({ value: a, label: ART_NAME[a], bild: VERBINDUNG_BILD[a] }))}
-          onChange={(art) => set({ art, elementId: undefined, d, l })}
+          onChange={(art) => set({ art, elementId: undefined, d, l, fortschritt: Math.min(v.fortschritt ?? -1, 0) })}
           hint={el ? 'Ein Wechsel der Art löst die Verknüpfung mit der Gestaltung; danach kann die neue Art übernommen werden.' : undefined}
         />
         <div className="grid three">
-          <Field label="Name" optional>{(id) => <input id={id} value={v.name} onChange={(ev) => set({ name: ev.target.value })} />}</Field>
+          <NurGefuehrt>
+            <Field label="Name" optional>{(id) => <input id={id} value={v.name} onChange={(ev) => set({ name: ev.target.value })} />}</Field>
+          </NurGefuehrt>
           {lasten.length > 0 && (
             <SelectField
-              label="Sitz an der Last"
+              label="Sitz an der Last" kurz="Last"
               value={v.lastId ?? ''}
               options={[{ value: '', label: 'keine (eigene Lage)' }, ...lasten.map((x) => ({ value: x.id, label: `${x.name} (x = ${fmt(x.x)} mm)` }))]}
               onChange={(lastId) => set({ lastId: lastId || undefined, lastQuelle: lastId ? v.lastQuelle : 'eigen' })}
@@ -259,10 +283,11 @@ function VerbindungKarte(props: {
             />
           )}
           {el ? (
-            <Field label="Wellendurchmesser d">{(id) => <input id={id} value={`${fmt(d)} mm (Gestaltung)`} readOnly />}</Field>
+            <Uebernommen label="Wellendurchmesser d" kurz="d" unit="mm" wert={fmt(d)} quelle="Gestaltung" href={href(p.id, 'gestaltung')} />
           ) : (
             <NumberField
               label={v.art === 'profil' ? (v.pw.profil === 'zahnwelle' ? 'Bezugsdurchmesser dB' : 'Außendurchmesser D') : 'Wellendurchmesser d'}
+              kurz={v.art === 'profil' ? (v.pw.profil === 'zahnwelle' ? <>d<sub>B</sub></> : 'D') : 'd'}
               unit="mm"
               value={v.d}
               onChange={(d) => set({ d })}
@@ -271,6 +296,7 @@ function VerbindungKarte(props: {
           )}
           <NumberField
             label={laengeLabel}
+            kurz={v.art === 'passfeder' ? 'l' : v.art === 'pressverband' ? <>l<sub>F</sub></> : 'L'}
             unit="mm"
             value={l}
             min={0}
@@ -279,6 +305,7 @@ function VerbindungKarte(props: {
           />
           <NumberField
             label="Nabenaußen-Ø D"
+            kurz={<>D<sub>Nabe</sub></>}
             unit="mm"
             value={v.D}
             min={0}
@@ -299,6 +326,7 @@ function VerbindungKarte(props: {
               />
               <BildWahl
                 label="Passfederform"
+                kurz="Form"
                 value={v.form}
                 breit
                 options={[
@@ -311,6 +339,7 @@ function VerbindungKarte(props: {
               />
               <NumberField
                 label="Nabenlänge"
+                kurz="Nabe l"
                 unit="mm"
                 value={v.nabenlaenge}
                 min={0}
@@ -319,14 +348,15 @@ function VerbindungKarte(props: {
               />
               <SelectField
                 label="Lastein- bzw. -ableitung"
+                kurz="Einleitung"
                 value={v.a0Rel}
                 options={LAGE}
                 onChange={(a0Rel) => set({ a0Rel })}
                 standard={std('a0Rel', v.a0Rel)}
                 hint={<Hilfe was="Wo die Nabe das Moment ein- oder ableitet (z. B. Mitte Zahnkranz), bezogen auf die Passfeder." woher="Lage des Zahnkranzes zur Nut in der Zeichnung; ohne Kenntnis „Mitte“." wofuer="Ungleichmäßige Lastverteilung Kλ; „hinten“ ist günstig (DIN 6892)." />}
               />
-              <NumberField label={<>Fase Wellennut s<sub>1</sub></>} unit="mm" value={v.s1} min={0} onChange={(s1) => set({ s1 })} hint={<Hilfe was="Fase oder Rundung an der Nutkante; 0 ohne." woher="Zeichnung oder DIN 6885-1." wofuer="Verkleinert die tragende Nuttiefe." />} />
-              <NumberField label={<>Fase Nabennut s<sub>2</sub></>} unit="mm" value={v.s2} min={0} onChange={(s2) => set({ s2 })} hint={<Hilfe was="Fase oder Rundung an der Nutkante der Nabe; 0 ohne." woher="Zeichnung oder DIN 6885-1." wofuer="Verkleinert die tragende Nuttiefe." />} />
+              <NumberField label={<>Fase Wellennut s<sub>1</sub></>} kurz={<>s<sub>1</sub></>} unit="mm" value={v.s1} min={0} onChange={(s1) => set({ s1 })} hint={<Hilfe was="Fase oder Rundung an der Nutkante; 0 ohne." woher="Zeichnung oder DIN 6885-1." wofuer="Verkleinert die tragende Nuttiefe." />} />
+              <NumberField label={<>Fase Nabennut s<sub>2</sub></>} kurz={<>s<sub>2</sub></>} unit="mm" value={v.s2} min={0} onChange={(s2) => set({ s2 })} hint={<Hilfe was="Fase oder Rundung an der Nutkante der Nabe; 0 ohne." woher="Zeichnung oder DIN 6885-1." wofuer="Verkleinert die tragende Nuttiefe." />} />
             </>
           )}
         </div>
@@ -351,6 +381,7 @@ function VerbindungKarte(props: {
             ) : undefined,
           }))}
         />
+        <NurGefuehrt>
         {uebernahme && (
           <div className="grid">
             <SelectField
@@ -379,24 +410,29 @@ function VerbindungKarte(props: {
             )}
           </div>
         )}
+        </NurGefuehrt>
 
-        <Kopf titel="Belastung" />
+        </>
+      )}
+      {id === 'last' && (
+        <>
         <div className="grid three">
           {(el || last) && p.entwurf && (
             <HerkunftWahl label="Herkunft Drehmoment" value={v.lastQuelle} aus="entwurf" eigen="eigen" modul="Entwurf" onChange={(lastQuelle) => set(lastQuelle === 'eigen' && e.moment ? { lastQuelle, Mtnenn: Math.round(e.moment.Mtnenn * 10) / 10, zeit: e.moment.wechselnd ? 'wechselnd' : v.zeit === 'wechselnd' ? 'schwellend' : v.zeit } : { lastQuelle })} />
           )}
           {ausEntwurf ? (
             <>
-              <Uebernommen label={<>Nennmoment M<sub>tnenn</sub></>} unit="Nm" wert={e.moment ? fmt(e.moment.Mtnenn, 1) : undefined} quelle="Entwurf" href={href(p.id, 'entwurf')} />
-              <Uebernommen label="Zeitlicher Verlauf" wert={e.moment ? (e.moment.wechselnd ? ZEIT_LABEL.wechselnd : 'ohne Richtungswechsel') : undefined} quelle="Entwurf" href={href(p.id, 'entwurf')} />
+              <Uebernommen label={<>Nennmoment M<sub>tnenn</sub></>} kurz="T" unit="Nm" wert={e.moment ? fmt(e.moment.Mtnenn, 1) : undefined} quelle="Entwurf" href={href(p.id, 'entwurf')} />
+              <Uebernommen label="Zeitlicher Verlauf" kurz="Verlauf" wert={e.moment ? (e.moment.wechselnd ? ZEIT_LABEL.wechselnd : 'ohne Richtungswechsel') : undefined} quelle="Entwurf" href={href(p.id, 'entwurf')} />
               <LastfaktorenAusEntwurf welleId={p.id} werte={p.entwurf!} />
             </>
           ) : (
             <>
-              <NumberField label={<>Nennmoment M<sub>tnenn</sub></>} unit="Nm" value={v.Mtnenn} min={0} onChange={(Mtnenn) => set({ Mtnenn })} hint={<Hilfe woher="Aufgabenstellung oder aus der Leistung: T = 9550·P/n (P in kW, n in 1/min)." />} />
+              <NumberField label={<>Nennmoment M<sub>tnenn</sub></>} kurz="T" unit="Nm" value={v.Mtnenn} min={0} onChange={(Mtnenn) => set({ Mtnenn })} hint={<Hilfe woher="Aufgabenstellung oder aus der Leistung: T = 9550·P/n (P in kW, n in 1/min)." />} />
               {v.art === 'passfeder' && (
                 <SelectField
                   label="Zeitlicher Verlauf"
+                  kurz="Verlauf"
                   value={v.zeit}
                   options={(Object.keys(ZEIT_LABEL) as Zeitverlauf[]).map((z) => ({ value: z, label: ZEIT_LABEL[z] }))}
                   onChange={(zeit) => set({ zeit })}
@@ -410,6 +446,7 @@ function VerbindungKarte(props: {
             <>
               <NumberField
                 label={<>Reibschlussmoment M<sub>tR,min</sub></>}
+                kurz={<>M<sub>tR,min</sub></>}
                 unit="Nm"
                 value={v.MtRmin}
                 min={0}
@@ -418,6 +455,7 @@ function VerbindungKarte(props: {
               />
               <NumberField
                 label={<>Lastspitzen N<sub>L</sub></>}
+                kurz={<>N<sub>L</sub></>}
                 value={v.NL}
                 min={0}
                 onChange={(NL) => set({ NL })}
@@ -437,9 +475,9 @@ function VerbindungKarte(props: {
                     onChange={(NWQuelle) => set(NWQuelle === 'eigen' ? { NWQuelle, NW: lastwechsel(p, v) ?? v.NW } : { NWQuelle })}
                   />
                   {v.NWQuelle === 'eigen' ? (
-                    <NumberField label={<>Lastwechsel N<sub>W</sub></>} value={v.NW} min={0} onChange={(NW) => set({ NW })} />
+                    <NumberField label={<>Lastwechsel N<sub>W</sub></>} kurz={<>N<sub>W</sub></>} value={v.NW} min={0} onChange={(NW) => set({ NW })} />
                   ) : (
-                    <Uebernommen label={<>Lastwechsel N<sub>W</sub></>} wert={lastwechsel(p, v) !== undefined ? fmtN(lastwechsel(p, v)!) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} />
+                    <Uebernommen label={<>Lastwechsel N<sub>W</sub></>} kurz={<>N<sub>W</sub></>} wert={lastwechsel(p, v) !== undefined ? fmtN(lastwechsel(p, v)!) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} />
                   )}
                 </>
               ) : null}
@@ -448,6 +486,7 @@ function VerbindungKarte(props: {
           {v.art === 'pressverband' && (
             <NumberField
               label={<>Axialkraft F<sub>ax</sub></>}
+              kurz={<>F<sub>ax</sub></>}
               optional
               unit="N"
               value={v.pv.Fax}
@@ -458,21 +497,70 @@ function VerbindungKarte(props: {
           )}
         </div>
 
-        <Kopf ende />
-        <VStd.Provider value={std}>
-          {v.art === 'passfeder' && <PassfederTeil v={v} e={e} set={set} />}
-          {v.art === 'pressverband' && <PressverbandTeil p={p} v={v} el={el} d={d} e={e} set={set} />}
-          {v.art === 'profil' && <ProfilTeil v={v} d={d} dFrei={!el} e={e} set={set} />}
-        </VStd.Provider>
-        {e.ok !== undefined && <Kopf id="diagramm" titel="Auslastung über der Länge" />}
-        {e.ok !== undefined && (
+        </>
+      )}
+      <VStd.Provider value={std}>
+        {v.art === 'passfeder' && <PassfederTeil v={v} e={e} set={set} teil={id} />}
+        {v.art === 'pressverband' && <PressverbandTeil p={p} v={v} el={el} d={d} e={e} set={set} teil={id} />}
+        {v.art === 'profil' && <ProfilTeil v={v} d={d} dFrei={!el} e={e} set={set} teil={id} />}
+      </VStd.Provider>
+      {id === 'ergebnis' && e.ok !== undefined && (
+        <NurGefuehrt>
           <div className="diagramm-klein">
             <LaengenDiagramm p={p} v={v} el={el} />
           </div>
-        )}
-        </Bereiche>)}
-      </div>
-    </section>
+        </NurGefuehrt>
+      )}
+    </>
+  );
+  return (
+    <SchrittKarte
+      id={`v-${v.id}`}
+      className="verbindung"
+      ansicht={props.ansicht}
+      setAnsicht={(a) => props.setAnsicht(a)}
+      fertig={(v.fortschritt ?? -1) >= ids.length - 1}
+      kopf={
+        <>
+          <span className={`k-tag ${props.pruefstelle.status}`}>{props.pruefstelle.kennung}</span>
+          <span className="fold-title">{v.name}</span>
+          <span className="fold-meta">
+            d = {fmt(d)} mm{kurz && <> · {kurz}</>}
+          </span>
+        </>
+      }
+      status={<PruefStatusKopf {...props.pruefstelle} />}
+      werkzeug={<ListenWerkzeug was="Verbindung" i={props.i} n={props.n} onVerschieben={props.onVerschieben} onDuplizieren={props.onDuplizieren} onLoeschen={props.onRemove} />}
+      kompakt={<KompaktAnsicht schritte={schritte.map((x, i) => ({ ...x, inhalt: inhalt(ids[i]) }))} onSchritt={(i) => props.setAnsicht('bearbeiten', i)} />}
+      gefuehrt={<VerbindungGefuehrt key={props.start ?? -1} v={v} e={e} schritte={schritte} start={props.start} set={set} inhalt={(i) => inhalt(ids[i])} onFertig={() => props.setAnsicht('zu')} />}
+    />
+  );
+}
+
+/** Geführte Ansicht einer Verbindung */
+function VerbindungGefuehrt(props: { v: Verbindung; e: VerbindungsErgebnis; schritte: SchrittInfo[]; start?: number; set: (patch: Partial<Verbindung>) => void; inhalt: (i: number) => ReactNode; onFertig: () => void }) {
+  const { v, schritte } = props;
+  const [aktiv, setAktiv] = useSchritt(schritte, v.fortschritt, (fortschritt) => props.set({ fortschritt }), props.start);
+  return (
+    <Schrittfolge
+      schritte={schritte}
+      aktiv={aktiv}
+      onWahl={setAktiv}
+      abschluss={
+        <button
+          className="primary"
+          disabled={props.e.ok === undefined}
+          onClick={() => {
+            props.set({ fortschritt: schritte.length - 1 });
+            props.onFertig();
+          }}
+        >
+          <Icon name="check" /> Fertig
+        </button>
+      }
+    >
+      {props.inhalt(aktiv)}
+    </Schrittfolge>
   );
 }
 
@@ -480,16 +568,18 @@ function Fehler({ e }: { e: VerbindungsErgebnis }) {
   return <NochEinzugeben meldungen={[e.fehler]} />;
 }
 
-function PassfederTeil({ v, e, set }: { v: Verbindung; e: VerbindungsErgebnis; set: (patch: Partial<Verbindung>) => void }) {
+function PassfederTeil({ v, e, set, teil }: { v: Verbindung; e: VerbindungsErgebnis; set: (patch: Partial<Verbindung>) => void; teil: VSchritt }) {
   const std = useContext(VStd);
+  if (teil === 'ergebnis') return <VerbindungErgebnis e={e} berechnet={e.r && <DerivedBar items={passfederItems(e)} />} hinweise={e.r?.hinweise} />;
+  if (teil !== 'werkstoff') return null;
   return (
-    <Bereiche schluessel={`v:${v.id}`}>
-      <Kopf titel="Werkstoffe" />
-      <WerkstoffEingabe titel="Nabenwerkstoff" teil="nabe" w={v.nabe} onChange={(nabe) => set({ nabe })} />
-      <WerkstoffEingabe titel="Passfederwerkstoff" teil="feder" w={v.feder} onChange={(feder) => set({ feder })} />
+    <>
+      <WerkstoffEingabe titel="Nabenwerkstoff" kurz="Nabe" teil="nabe" w={v.nabe} onChange={(nabe) => set({ nabe })} />
+      <WerkstoffEingabe titel="Passfederwerkstoff" kurz="Passfeder" teil="feder" w={v.feder} onChange={(feder) => set({ feder })} />
       <div className="grid three">
         <NumberField
           label={<>Stützfaktor Welle f<sub>S</sub></>}
+          kurz={<>f<sub>S</sub> Welle</>}
           value={v.fSWelle}
           min={1}
           onChange={(fSWelle) => set({ fSWelle })}
@@ -497,14 +587,17 @@ function PassfederTeil({ v, e, set }: { v: Verbindung; e: VerbindungsErgebnis; s
           hint={<Hilfe woher={<>DIN 6892, Tabelle B.1: 1,3 bis 1,7. Der Wellenwerkstoff kommt aus den Grunddaten (R<sub>e</sub> = σ<sub>S</sub>).</>} />}
         />
       </div>
-      <Kopf titel="Ergebnis" />
+    </>
+  );
+}
+
+/** Ergebnis einer Verbindung: geführt der Ergebnisblock, kompakt eine Zeile mit maßgebendem Kriterium und erster Hilfe */
+function VerbindungErgebnis({ e, berechnet, hinweise }: { e: VerbindungsErgebnis; berechnet?: ReactNode; hinweise?: Hinweis[] }) {
+  return (
+    <>
       <Fehler e={e} />
-      {e.r && (
-        <>
-          <Ergebnis kriterien={e.kriterien ?? []} befunde={verbindungBefunde(e)} berechnet={<DerivedBar items={passfederItems(e)} />} hinweise={e.r.hinweise} />
-        </>
-      )}
-    </Bereiche>
+      {!e.fehler && e.kriterien && <Ergebnis kriterien={e.kriterien} befunde={verbindungBefunde(e)} berechnet={berechnet} hinweise={hinweise} />}
+    </>
   );
 }
 
@@ -582,7 +675,7 @@ function UebermassVorschlag(props: { x: PressverbandEingabe; d: number; aktiv?: 
   );
 }
 
-function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el?: WnvElement; d: number; e: VerbindungsErgebnis; set: (patch: Partial<Verbindung>) => void }) {
+function PressverbandTeil({ p, v, el, d, e, set, teil }: { p: Welle; v: Verbindung; el?: WnvElement; d: number; e: VerbindungsErgebnis; set: (patch: Partial<Verbindung>) => void; teil: VSchritt }) {
   const pv = v.pv;
   const ws = wellenseite(p, v, el);
   const std = useContext(VStd);
@@ -597,8 +690,9 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
   const r = e.pv?.r;
   const x = e.pv?.eingabe;
   return (
-    <Bereiche schluessel={`v:${v.id}`}>
-      <Kopf titel="Passung und Oberflächen" />
+    <>
+      {teil === 'passung' && (
+      <>
       <div className="grid three">
         <SelectField
           label="Übermaß"
@@ -611,7 +705,7 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
         />
         {pv.passung === 'iso' ? (
           <>
-            <SelectField label="Bohrung" value={pv.bohrungGrad} options={IT_GRADE.filter((g) => g >= 5 && g <= 9).map((g) => ({ value: g, label: `H${g}` }))} onChange={(bohrungGrad) => setP({ bohrungGrad })} hint={<Hilfe woher="Zeichnung; Standard ist H7 (Einheitsbohrung)." />} />
+            <SelectField label="Bohrung" kurz="Bohrung" value={pv.bohrungGrad} options={IT_GRADE.filter((g) => g >= 5 && g <= 9).map((g) => ({ value: g, label: `H${g}` }))} onChange={(bohrungGrad) => setP({ bohrungGrad })} hint={<Hilfe woher="Zeichnung; Standard ist H7 (Einheitsbohrung)." />} />
             <SelectField
               label="Welle"
               value={pv.wellenfeld}
@@ -622,30 +716,36 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
           </>
         ) : (
           <>
-            <NumberField label={<>Höchstübermaß U<sub>g</sub></>} unit="µm" value={pv.Ug} onChange={(Ug) => setP({ Ug })} hint={<Hilfe woher="Größtmaß Welle minus Kleinstmaß Bohrung." wofuer="Spannungen in Nabe und Welle." />} />
-            <NumberField label={<>Mindestübermaß U<sub>k</sub></>} unit="µm" value={pv.Uk} onChange={(Uk) => setP({ Uk })} hint={<Hilfe woher="Kleinstmaß Welle minus Größtmaß Bohrung." wofuer="Übertragbares Moment (Rutschsicherheit)." />} />
+            <NumberField label={<>Höchstübermaß U<sub>g</sub></>} kurz={<>U<sub>g</sub></>} unit="µm" value={pv.Ug} onChange={(Ug) => setP({ Ug })} hint={<Hilfe woher="Größtmaß Welle minus Kleinstmaß Bohrung." wofuer="Spannungen in Nabe und Welle." />} />
+            <NumberField label={<>Mindestübermaß U<sub>k</sub></>} kurz={<>U<sub>k</sub></>} unit="µm" value={pv.Uk} onChange={(Uk) => setP({ Uk })} hint={<Hilfe woher="Kleinstmaß Welle minus Größtmaß Bohrung." wofuer="Übertragbares Moment (Rutschsicherheit)." />} />
           </>
         )}
-        <NumberField label={<>Rautiefe Nabe R<sub>zA</sub></>} unit="µm" value={pv.RzA} min={0} onChange={(RzA) => setP({ RzA })} tabelle={RZ_TABELLE} standard={std('pv.RzA', pv.RzA)} hint={<Hilfe woher="Zeichnung (oft als Ra: Rz ≈ 4 bis 7·Ra) oder Tabelle nach Bearbeitung." wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
+        <NumberField label={<>Rautiefe Nabe R<sub>zA</sub></>} kurz={<>R<sub>zA</sub></>} unit="µm" value={pv.RzA} min={0} onChange={(RzA) => setP({ RzA })} tabelle={RZ_TABELLE} standard={std('pv.RzA', pv.RzA)} hint={<Hilfe woher="Zeichnung (oft als Ra: Rz ≈ 4 bis 7·Ra) oder Tabelle nach Bearbeitung." wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
         {ws.aus ? (
           <>
-            <Uebernommen label={<>Rautiefe Welle R<sub>zI</sub></>} unit="µm" wert={fmt(ws.RzI)} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={<Hilfe wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
-            <Uebernommen label={<>Wellenbohrung D<sub>iI</sub></>} unit="mm" wert={fmt(ws.DiI)} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={<Hilfe was="Größte Bohrung der Welle im Bereich der Fuge; 0 bei Vollwelle." />} />
+            <Uebernommen label={<>Rautiefe Welle R<sub>zI</sub></>} kurz={<>R<sub>zI</sub></>} unit="µm" wert={fmt(ws.RzI)} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={<Hilfe wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
+            <Uebernommen label={<>Wellenbohrung D<sub>iI</sub></>} kurz={<>D<sub>iI</sub></>} unit="mm" wert={fmt(ws.DiI)} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={<Hilfe was="Größte Bohrung der Welle im Bereich der Fuge; 0 bei Vollwelle." />} />
           </>
         ) : (
           <>
-            <NumberField label={<>Rautiefe Welle R<sub>zI</sub></>} unit="µm" value={pv.RzI} min={0} onChange={(RzI) => setP({ RzI })} tabelle={RZ_TABELLE} standard={std('pv.RzI', pv.RzI)} hint={<Hilfe woher="Zeichnung (oft als Ra: Rz ≈ 4 bis 7·Ra) oder Tabelle nach Bearbeitung." wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
-            <NumberField label={<>Wellenbohrung D<sub>iI</sub></>} optional unit="mm" value={pv.DiI} min={0} onChange={(DiI) => setP({ DiI })} hint={<Hilfe was="Bohrung der Welle im Bereich der Fuge; 0 bei Vollwelle." />} />
+            <NumberField label={<>Rautiefe Welle R<sub>zI</sub></>} kurz={<>R<sub>zI</sub></>} unit="µm" value={pv.RzI} min={0} onChange={(RzI) => setP({ RzI })} tabelle={RZ_TABELLE} standard={std('pv.RzI', pv.RzI)} hint={<Hilfe woher="Zeichnung (oft als Ra: Rz ≈ 4 bis 7·Ra) oder Tabelle nach Bearbeitung." wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
+            <NumberField label={<>Wellenbohrung D<sub>iI</sub></>} kurz={<>D<sub>iI</sub></>} optional unit="mm" value={pv.DiI} min={0} onChange={(DiI) => setP({ DiI })} hint={<Hilfe was="Bohrung der Welle im Bereich der Fuge; 0 bei Vollwelle." />} />
           </>
         )}
       </div>
 
-      {x && <UebermassVorschlag x={x} d={d} aktiv={pv.passung === 'iso' ? `H${pv.bohrungGrad}/${pv.wellenfeld}` : undefined} onWahl={(bohrungGrad, wellenfeld) => setP({ passung: 'iso', bohrungGrad, wellenfeld })} />}
+      <NurGefuehrt>
+        {x && <UebermassVorschlag x={x} d={d} aktiv={pv.passung === 'iso' ? `H${pv.bohrungGrad}/${pv.wellenfeld}` : undefined} onWahl={(bohrungGrad, wellenfeld) => setP({ passung: 'iso', bohrungGrad, wellenfeld })} />}
+      </NurGefuehrt>
+      </>
+      )}
 
-      <Kopf titel="Werkstoffe und Sicherheiten" />
-      <WerkstoffEingabe titel="Nabenwerkstoff" teil="nabe" fS={false} w={v.nabe} onChange={nabeAendern}>
+      {teil === 'werkstoff' && (
+      <>
+      <WerkstoffEingabe titel="Nabenwerkstoff" kurz="Nabe" teil="nabe" fS={false} w={v.nabe} onChange={nabeAendern}>
         <SelectField
           label="Elastizitätswerte"
+          kurz="E-Werte"
           value={v.nabe.pv}
           options={Object.keys(PV_WERKSTOFFE).map((k) => ({ value: k, label: PV_WERKSTOFF_NAME[k] }))}
           onChange={(art) => nabeAendern({ ...v.nabe, pv: art })}
@@ -653,10 +753,11 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
         />
       </WerkstoffEingabe>
       <div className="grid three">
-        <NumberField label={<>Sicherheit Nabe S<sub>PA</sub></>} value={pv.SPA} min={1} onChange={(SPA) => setP({ SPA })} standard={std('pv.SPA', pv.SPA)} hint={<Hilfe was="Sicherheit der Nabe gegen plastische Dehnung (spröde: gegen Bruch)." woher="Die Beispiele der Norm verwenden 1,1 bis 1,25." />} />
-        <NumberField label={<>Sicherheit Welle S<sub>PI</sub></>} value={pv.SPI} min={1} onChange={(SPI) => setP({ SPI })} standard={std('pv.SPI', pv.SPI)} hint={<Hilfe was="Sicherheit der Welle gegen plastische Dehnung." woher="Wie die Nabe; kleiner zulässig, wenn Anschlussteile die Verformung behindern." />} />
+        <NumberField label={<>Sicherheit Nabe S<sub>PA</sub></>} kurz={<>S<sub>PA</sub></>} value={pv.SPA} min={1} onChange={(SPA) => setP({ SPA })} standard={std('pv.SPA', pv.SPA)} hint={<Hilfe was="Sicherheit der Nabe gegen plastische Dehnung (spröde: gegen Bruch)." woher="Die Beispiele der Norm verwenden 1,1 bis 1,25." />} />
+        <NumberField label={<>Sicherheit Welle S<sub>PI</sub></>} kurz={<>S<sub>PI</sub></>} value={pv.SPI} min={1} onChange={(SPI) => setP({ SPI })} standard={std('pv.SPI', pv.SPI)} hint={<Hilfe was="Sicherheit der Welle gegen plastische Dehnung." woher="Wie die Nabe; kleiner zulässig, wenn Anschlussteile die Verformung behindern." />} />
         <NumberField
           label={<>Haftbeiwert ν<sub>r</sub></>}
+          kurz={<>ν<sub>r</sub></>}
           value={pv.nu}
           min={0}
           onChange={(nu) => setP({ nu })}
@@ -666,6 +767,7 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
         />
         <NumberField
           label={<>Rutschsicherheit S<sub>r</sub></>}
+          kurz={<>S<sub>r</sub></>}
           value={pv.Sr}
           min={1}
           onChange={(Sr) => setP({ Sr })}
@@ -679,11 +781,14 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
         onChange={(plastisch) => setP({ plastisch })}
         hint={<Hilfe was="Die Nabe darf an der Fuge teilweise plastisch werden (DIN 7190-1, 4.3)." wofuer="Höherer zulässiger Fugendruck." />}
       />
+      </>
+      )}
 
-      <Kopf titel="Fügen" />
+      {teil === 'fuegen' && (
       <div className="grid three">
         <BildWahl
           label="Fügeart"
+          kurz="Fügen"
           value={pv.fuegeart}
           breit
           options={[
@@ -695,12 +800,13 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
         />
         {pv.fuegeart === 'quer' ? (
           <>
-            <NumberField label="zul. Temperatur Nabe" unit="°C" value={pv.tAzul} min={20} onChange={(tAzul) => setP({ tAzul })} tabelle={TEMP_TABELLE} standard={std('pv.tAzul', pv.tAzul)} hint={<Hilfe was="Höchste Temperatur, auf die die Nabe zum Fügen erwärmt werden darf." woher="Tabelle (Etikett TAB. am Feld) nach Werkstoff und Wärmebehandlung." wofuer="Prüfung, ob sich die Nabe weit genug aufweiten lässt." />} />
-            <NumberField label="Temperatur der Welle" unit="°C" value={pv.tI} onChange={(tI) => setP({ tI })} hint={<Hilfe woher="20 °C ohne Unterkühlen; Trockeneis −78 °C, flüssiger Stickstoff −196 °C." wofuer="Fügespiel beim Querpressverband." />} />
+            <NumberField label="zul. Temperatur Nabe" kurz={<>ϑ<sub>A,zul</sub></>} unit="°C" value={pv.tAzul} min={20} onChange={(tAzul) => setP({ tAzul })} tabelle={TEMP_TABELLE} standard={std('pv.tAzul', pv.tAzul)} hint={<Hilfe was="Höchste Temperatur, auf die die Nabe zum Fügen erwärmt werden darf." woher="Tabelle (Etikett TAB. am Feld) nach Werkstoff und Wärmebehandlung." wofuer="Prüfung, ob sich die Nabe weit genug aufweiten lässt." />} />
+            <NumberField label="Temperatur der Welle" kurz={<>ϑ<sub>I</sub></>} unit="°C" value={pv.tI} onChange={(tI) => setP({ tI })} hint={<Hilfe woher="20 °C ohne Unterkühlen; Trockeneis −78 °C, flüssiger Stickstoff −196 °C." wofuer="Fügespiel beim Querpressverband." />} />
           </>
         ) : (
           <NumberField
             label={<>Haftbeiwert ν<sub>ll</sub> (Lösen)</>}
+            kurz={<>ν<sub>ll</sub></>}
             value={pv.nuLoes}
             min={0}
             onChange={(nuLoes) => setP({ nuLoes })}
@@ -708,15 +814,13 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
           />
         )}
       </div>
+      )}
 
-      <Kopf titel="Ergebnis" />
-      <Fehler e={e} />
-      {r && x && (
-        <>
-          <Ergebnis
-            kriterien={e.kriterien ?? []}
-            befunde={verbindungBefunde(e)}
-            berechnet={
+      {teil === 'ergebnis' && (
+          <VerbindungErgebnis
+            e={e}
+            hinweise={r?.hinweise}
+            berechnet={r && x && 
               <>
                 <div className="table-wrap">
                   <table className="values lager-tabelle">
@@ -745,11 +849,9 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
                 <DerivedBar items={pressverbandItems(e)} />
               </>
             }
-            hinweise={r.hinweise}
           />
-        </>
       )}
-    </Bereiche>
+    </>
   );
 }
 
@@ -785,14 +887,15 @@ export function pressverbandItems(e: VerbindungsErgebnis): Derived[] {
   return items;
 }
 
-function ProfilTeil({ v, d, dFrei, e, set }: { v: Verbindung; d: number; dFrei: boolean; e: VerbindungsErgebnis; set: (patch: Partial<Verbindung>) => void }) {
+function ProfilTeil({ v, d, dFrei, e, set, teil }: { v: Verbindung; d: number; dFrei: boolean; e: VerbindungsErgebnis; set: (patch: Partial<Verbindung>) => void; teil: VSchritt }) {
   const pw = v.pw;
   const std = useContext(VStd);
   const setW = (patch: Partial<PwDaten>) => set({ pw: { ...pw, ...patch } });
   const r = e.pw?.r;
+  if (teil === 'ergebnis') return <VerbindungErgebnis e={e} berechnet={r && e.pw && <DerivedBar items={profilItems(e)} />} hinweise={r?.hinweise} />;
+  if (teil !== 'profil') return null;
   return (
-    <Bereiche schluessel={`v:${v.id}`}>
-      <Kopf titel="Profil und Werkstoff" />
+    <>
       <div className="grid three">
         <BildWahl
           label="Profil"
@@ -829,6 +932,7 @@ function ProfilTeil({ v, d, dFrei, e, set }: { v: Verbindung; d: number; dFrei: 
           <>
             <SelectField
               label="Modul m"
+              kurz="m"
               value={pw.m}
               options={DIN5480_MODULN.map((m) => ({ value: m, label: `${fmt(m)} mm` }))}
               onChange={(m) => setW({ m, z: 0 })}
@@ -844,13 +948,14 @@ function ProfilTeil({ v, d, dFrei, e, set }: { v: Verbindung; d: number; dFrei: 
               )}
               hint={<Hilfe woher="Tabelle (Etikett TAB. am Feld). Kleine Moduln ergeben mehr Zähne und eine feinere Teilung; Bezugsdurchmesser und Modul legen die Zähnezahl fest (DIN 5480-2)." wofuer="Zähnezahl, Durchmesser und tragende Zahnhöhe." />}
             />
-            <Field label="Zähnezahl z" hint={<Hilfe was="Ergibt sich aus Bezugsdurchmesser und Modul: größte Zähnezahl mit nicht negativer Profilverschiebung." woher="DIN 5480-2; vor der Fertigung mit der Normtabelle abgleichen." />}>
+            <Field label="Zähnezahl z" kurz="z" hint={<Hilfe was="Ergibt sich aus Bezugsdurchmesser und Modul: größte Zähnezahl mit nicht negativer Profilverschiebung." woher="DIN 5480-2; vor der Fertigung mit der Normtabelle abgleichen." />}>
               {(id) => <input id={id} readOnly value={`${zahnwelle(d, pw.m).z} (berechnet)`} title={`aus dB = ${fmt(d)} mm und m = ${fmt(pw.m)} mm`} />}
             </Field>
           </>
         )}
         <NumberField
           label="Sicherheit S"
+          kurz="S"
           value={pw.S}
           min={1}
           onChange={(S) => setW({ S })}
@@ -859,16 +964,8 @@ function ProfilTeil({ v, d, dFrei, e, set }: { v: Verbindung; d: number; dFrei: 
           hint={<Hilfe woher="Tabelle (Etikett TAB. am Feld); bei Richtungswechsel des Moments oder Stößen deutlich höher." wofuer={<>p<sub>zul</sub> = R<sub>e</sub>/S des schwächeren Werkstoffs (GJL: R<sub>m</sub>/S).</>} />}
         />
       </div>
-      <WerkstoffEingabe titel="Nabenwerkstoff" teil="nabe" fS={false} w={v.nabe} onChange={(nabe) => set({ nabe })} />
-
-      <Kopf titel="Ergebnis" />
-      <Fehler e={e} />
-      {r && e.pw && (
-        <>
-          <Ergebnis kriterien={e.kriterien ?? []} befunde={verbindungBefunde(e)} berechnet={<DerivedBar items={profilItems(e)} />} hinweise={r.hinweise} />
-        </>
-      )}
-    </Bereiche>
+      <WerkstoffEingabe titel="Nabenwerkstoff" kurz="Nabe" teil="nabe" fS={false} w={v.nabe} onChange={(nabe) => set({ nabe })} />
+    </>
   );
 }
 
@@ -892,7 +989,13 @@ export function VerbindungenSeite({ p, set }: { p: Welle; set: (patch: Partial<W
   const stellen = verbindungPruefstellen(p);
   const gespeichert = p.verbindungen ?? [];
   const speichere = (v: Verbindung) => set({ verbindungen: gespeichert.map((x) => (x.id === v.id ? v : x)) });
-  const neu = (v: Verbindung) => set({ verbindungen: [...gespeichert, { ...v, standard: verbindungStandard(v) }] });
+  // je Verbindung zu, kompakt oder geführt (ab Schritt start); neue öffnen geführt, die übrigen schließen sich dabei
+  const [ansicht, setAnsicht] = useState<Record<string, { a: Ansicht; start?: number }>>({});
+  const zeige = (id: string, a: Ansicht, start?: number) => setAnsicht((s) => (a === 'bearbeiten' ? { [id]: { a, start } } : { ...s, [id]: { a, start } }));
+  const neu = (v: Verbindung) => {
+    set({ verbindungen: [...gespeichert, { ...v, standard: verbindungStandard(v) }] });
+    zeige(v.id, 'bearbeiten');
+  };
   const lasten = freieLasten(p);
   const anLast = new Set(lasten.map((x) => passfederAnLast(p, x)?.id));
   const federn = freiePassfedern(p).filter((x) => !anLast.has(x.id));
@@ -915,7 +1018,6 @@ export function VerbindungenSeite({ p, set }: { p: Welle; set: (patch: Partial<W
             ]}
             frei={[{ key: 'eigen', label: 'Eigene Verbindung', onClick: () => neu(neueVerbindung(p)) }]}
           />
-          <AlleKlappen keys={liste.map(({ v }) => `verbindung:${v.id}`)} />
           {!liste.length && <p className="hint">Noch keine Verbindung angelegt.{p.entwurf ? ' Am einfachsten an einer Last mit Drehmoment, z. B. am Zahnrad oder an der Kupplung.' : ''}</p>}
         </div>
       </section>
@@ -926,6 +1028,9 @@ export function VerbindungenSeite({ p, set }: { p: Welle; set: (patch: Partial<W
           p={p}
           v={v}
           el={el}
+          ansicht={ansicht[v.id]?.a ?? 'zu'}
+          start={ansicht[v.id]?.start}
+          setAnsicht={(a, start) => zeige(v.id, a, start)}
           i={i}
           n={liste.length}
           onChange={speichere}
@@ -935,7 +1040,8 @@ export function VerbindungenSeite({ p, set }: { p: Welle; set: (patch: Partial<W
           onDuplizieren={() => {
             // die Kopie ist nicht mit der Gestaltung verknüpft und übernimmt Durchmesser und Länge als eigene Werte
             const kopie: Verbindung = { ...structuredClone(v), id: uid(), name: kopieName(v.name), elementId: undefined, d: el?.d ?? v.d, l: el?.l ?? v.l };
-            set({ verbindungen: fuegeEin(gespeichert, i, kopie) });
+            set({ verbindungen: fuegeEin(gespeichert, i, { ...kopie, fortschritt: undefined }) });
+            zeige(kopie.id, 'bearbeiten');
           }}
         />
       ))}

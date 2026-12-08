@@ -655,7 +655,7 @@ export function beispielBasis(): Welle {
   const k = ks.reduce<(typeof ks)[number] | undefined>((m, x) => (!m || (mb ? mb(x.x) / x.d ** 3 > mb(m.x) / m.d ** 3 : false) ? x : m), undefined);
   if (!k) return p;
   const q: Querschnitt = { ...neuerQuerschnitt(1, k.d), name: k.name, x: k.x, geoQuelle: 'gestaltung', kerbstelle: k.id, lastQuelle: 'entwurf', oberflaeche: { Rz: rauheitFuer(p.gestaltung!.abschnitte, k) }, eigenerName: false };
-  return { ...p, querschnitte: [{ ...q, standard: querschnittStandard(q) }] };
+  return { ...p, querschnitte: [{ ...q, standard: querschnittStandard(q), fortschritt: 3 }] };
 }
 
 /** Mittelwert und Amplitude aus dem gewählten Lastverlauf */
