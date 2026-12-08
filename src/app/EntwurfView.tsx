@@ -291,7 +291,7 @@ function EntwurfLastZeile(props: {
     felder = (
       <>
         <NumberField label="Teilkreis-Ø d" unit="mm" value={l.d} min={0} onChange={(d) => set({ d })} standard={std('d', l.d)} hint={<Hilfe was="Teilkreisdurchmesser des Rades auf dieser Welle." woher={<>Verzahnungsauslegung: d = m<sub>n</sub>·z/cos β.</>} wofuer={<>Zahnkräfte, z. B. F<sub>t</sub> = 2T/d.</>} />} />
-        <NumberField label="Drehmoment T" unit="Nm" value={l.T} onChange={(T) => set({ T })} standard={std('T', l.T)} hint={hilfeMoment('Treibendes Rad positiv, getriebenes Rad negativ.')} />
+        <NumberField label="Drehmoment T" unit="Nm" value={l.T} onChange={(T) => set({ T })} standard={std('T', l.T)} hint={hilfeMoment('Eingeleitet positiv (Rad wird vom Gegenrad angetrieben), abgegeben negativ (Rad treibt das Gegenrad, z. B. Ritzel auf der Antriebswelle).')} />
         <NumberField label="Schrägungswinkel β" unit="°" value={l.beta} onChange={(beta) => set({ beta })} standard={std('beta', l.beta)} hint={<Hilfe woher="Verzahnungsauslegung; 0 bei Geradverzahnung." wofuer={<>Axialkraft F<sub>a</sub> = F<sub>t</sub>·tan β.</>} />} />
         <NumberField label="Eingriffswinkel αn" unit="°" value={l.alphaN} onChange={(alphaN) => set({ alphaN })} standard={std('alphaN', l.alphaN)} hint={<Hilfe woher="Genormt sind 20°." wofuer={<>Radialkraft F<sub>r</sub> = F<sub>t</sub>·tan α<sub>n</sub>/cos β.</>} />} />
         <SelectField

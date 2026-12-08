@@ -494,6 +494,7 @@ function Vorauswahl({ p }: { p: Welle }) {
             </tr>
           </thead>
           <tbody>
+            {zeile(<>Bauart (unten gewählt)</>, (k) => <>{BAUART_NAME[p.lagerung![k].bauart]}, p = {v[k].p === 3 ? '3' : '10/3'}</>)}
             {zeile(<>F<sub>r,eq</sub> / F<sub>a,max</sub> in N</>, (k) => `${fmt(v[k].FrEq, 0)} / ${fmt(v[k].FaMax, 0)}`)}
             {zeile(<>C<sub>erf</sub> in kN</>, (k) => fmt(v[k].Cerf / 1000, 1))}
             {zeile(<>C<sub>0,erf</sub> in kN</>, (k) => fmt(v[k].C0erf / 1000, 1))}

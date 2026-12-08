@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bohrungsKontur, din471, gestaltungshinweise, kegelUebergang, profilBereich, profilBeginn, abschnittsLaengeAendern, kerbeEntschaerfen, radiusHinweis, groessterDurchmesser, innendurchmesserBei, kerbstellen, glatteStellen, kontur, type Abschnitt } from './index';
+import { bohrungsKontur, din471, ohneNutVorschlag, gestaltungshinweise, kegelUebergang, profilBereich, profilBeginn, abschnittsLaengeAendern, kerbeEntschaerfen, radiusHinweis, groessterDurchmesser, innendurchmesserBei, kerbstellen, glatteStellen, kontur, type Abschnitt } from './index';
 
 const ab = (id: string, d: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
   id,
@@ -295,5 +295,32 @@ describe('Glatte Stellen und innere Kerben', () => {
   it('Gewinde ist als nicht abgedeckt gekennzeichnet', () => {
     const ks = kerbstellen([ab('M', 30, 20, { art: 'gewinde', gewinde: { P: 1.5, laengsnut: true } }), ab('B', 40, 20)]);
     expect(ks.filter((k) => k.id === 'M:gewinde' || k.id === 'M:sicherungsnut').map((k) => !!k.grenze)).toEqual([true, true]);
+  });
+});
+
+describe('Testbericht 2026-12-08', () => {
+  it('Lagersitz mit Übermaß: Pressverband-Kerbe an beiden Ringkanten, abwählbar', () => {
+    const w = [ab('W', 40, 30), ab('L', 45, 20, { art: 'lagersitz' }), ab('B', 55, 10)];
+    const ids = (a: Abschnitt[]) => kerbstellen(a).filter((k) => k.abschnittId === 'L' && k.notch.kind === 'pressverband').map((k) => k.id);
+    expect(ids(w)).toEqual(['L:lager:links', 'L:lager:rechts']);
+    expect(ids([w[0], { ...w[1], presssitz: false }, w[2]])).toEqual([]);
+    // ein angelegter Pressverband ersetzt die Lager-Kerbe
+    expect(ids([w[0], { ...w[1], elemente: [{ id: 'pv', kind: 'pressverband', xRel: 0, laenge: 20 }] }, w[2]])).toEqual(['pv:links', 'pv:rechts']);
+  });
+
+  it('Gewindekerbe am Auslauf zur Wellenmitte, auch bei gleichem Moment', () => {
+    const w = [ab('M', 30, 20, { art: 'gewinde', gewinde: { P: 1.5, laengsnut: true } }), ab('B', 40, 60)];
+    expect(kerbstellen(w).find((k) => k.id === 'M:gewinde')!.x).toBe(20);
+    expect(kerbstellen(w, () => 0).find((k) => k.id === 'M:gewinde')!.x).toBe(20);
+    const r = [ab('B', 40, 60), ab('M', 30, 20, { art: 'gewinde', gewinde: { P: 1.5, laengsnut: false } })];
+    expect(kerbstellen(r, () => 0).find((k) => k.id === 'M:gewinde')!.x).toBe(60);
+  });
+
+  it('entfernt nur die unbearbeitete vorgeschlagene Passfedernut', () => {
+    const el: Abschnitt['elemente'] = [
+      { id: 'a', kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 30, vorschlag: true },
+      { id: 'b', kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 30 },
+    ];
+    expect(ohneNutVorschlag(el).map((e) => e.id)).toEqual(['b']);
   });
 });

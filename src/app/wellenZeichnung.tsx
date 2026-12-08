@@ -116,7 +116,7 @@ export function LagerZeichen({ x, y, fest, name, nameRechts }: { x: number; y: n
 
 /** Kerbstellen-Tag mit Linie bis zur Welle; status färbt den Rahmen (angelegt, kritisch, offen) */
 /** Linienfarbe der K-Tags je Status, passend zu den Status-Etiketten (siehe kerbTagStatus) */
-const TAG_FARBE: Record<string, string> = { erfuellt: 'var(--ok)', standard: 'var(--warn)', nicht: 'var(--fail)', kritisch: '#c2410c', nichtAbgedeckt: 'var(--na)', 'vorab-nicht': 'var(--fail)', 'vorab-na': 'var(--na)' };
+const TAG_FARBE: Record<string, string> = { erfuellt: 'var(--ok)', unbelastet: 'var(--ok)', standard: 'var(--warn)', nicht: 'var(--fail)', kritisch: '#c2410c', nichtAbgedeckt: 'var(--na)', 'vorab-nicht': 'var(--fail)', 'vorab-na': 'var(--na)' };
 
 /** Erklärung der Tag-Farben, gleich in Gestaltung und Nachweis */
 export function TagLegende() {

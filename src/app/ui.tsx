@@ -436,7 +436,7 @@ export function Badge(props: { ok: boolean; children: ReactNode }) {
 export function StatusBadge(props: { status?: PruefStatus; anzahl?: number; n?: number }) {
   const { status, anzahl = 1, n = 1 } = props;
   if (!status) return null;
-  const klasse = status === 'erfuellt' ? 'badge ok' : status === 'nicht' ? 'badge fail' : status === 'standard' ? 'badge std' : status === 'nichtAbgedeckt' ? 'badge na' : 'badge open';
+  const klasse = status === 'erfuellt' ? 'badge ok' : status === 'nicht' ? 'badge fail' : status === 'standard' ? 'badge std' : status === 'nichtAbgedeckt' ? 'badge na' : status === 'unbelastet' ? 'badge ok' : 'badge open';
   const text = STATUS_TEXT[status];
   return <span className={klasse}>{n > 1 && status !== 'erfuellt' ? `${anzahl} ${status === 'standard' ? 'mit Standardwerten' : text}` : text}</span>;
 }

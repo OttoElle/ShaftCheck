@@ -448,6 +448,7 @@ sub, sup { line-height: 0; }
 .chart .marker-tag.vorab-na { fill: var(--na-soft); stroke: var(--na); stroke-width: 1.2; stroke-dasharray: 3 2; }
 .chart .marker-tag.offen { stroke-dasharray: 3 2; }
 .k-tag.erfuellt { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.k-tag.unbelastet { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); border-style: dotted; }
 .k-tag.standard { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
 .k-tag.nicht { background: var(--fail-soft); border-color: var(--fail); color: var(--fail); }
 .k-tag.kritisch { background: #fdebd3; border-color: #c2410c; color: #9a3412; border-style: dashed; }
@@ -819,3 +820,6 @@ h3.klappbar:hover { color: var(--accent); }
 .spez-aktion { display: flex; gap: 0.4rem; justify-content: flex-end; font-size: 0.8rem; }
 @media (max-width: 760px) { .spez-zeile { grid-template-columns: 2rem 1fr; } .spez-wert, .spez-aktion { grid-column: 2; justify-content: flex-start; } }
 .spez-leiste { display: flex; gap: 0.8rem; align-items: center; justify-content: space-between; padding: 0.45rem 0.7rem; margin-bottom: 0.6rem; background: #fff4d6; border: 1px solid #ecd28a; border-radius: 3px; font-size: 0.85rem; }
+
+/* Hinzufügen unter den Querschnitten deutlich vom „Weiter“ der letzten Karte trennen */
+.card.qs + .hinzufuegen { margin-top: 1.75rem; padding-top: 1rem; border-top: 1px dashed var(--border-strong); }

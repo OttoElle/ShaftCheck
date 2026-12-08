@@ -436,10 +436,10 @@ export function Report({ projekt: p, onChange }: { projekt: Welle; onChange: (p:
                 ))}
               </tbody>
             </table>
-            <p className={gesamt.status === 'erfuellt' || gesamt.status === 'standard' ? 'r-fazit ok' : 'r-fazit fail'}>
+            <p className={gesamt.status === 'erfuellt' || gesamt.status === 'unbelastet' || gesamt.status === 'standard' ? 'r-fazit ok' : 'r-fazit fail'}>
               {!gesamt.n
                 ? 'Es sind noch keine Prüfstellen angelegt.'
-                : gesamt.status === 'erfuellt'
+                : gesamt.status === 'erfuellt' || gesamt.status === 'unbelastet'
                   ? `Alle ${gesamt.n} Prüfstellen erfüllen ihre Nachweise; höchste Auslastung ${fmt(100 * (gesamt.auslastung ?? 0), 0)} %.`
                   : gesamt.status === 'standard'
                     ? `Alle ${gesamt.n} Prüfstellen erfüllen ihre Nachweise (höchste Auslastung ${fmt(100 * (gesamt.auslastung ?? 0), 0)} %); ${gesamt.anzahl} davon mit noch ungeprüften Standardwerten.`

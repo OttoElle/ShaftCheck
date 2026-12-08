@@ -146,6 +146,14 @@ export default function App() {
                 />
               </div>
               {fehler && <p className="error">{fehler}</p>}
+              {route.pid && (
+                <ul className="notes">
+                  <li className="warn">
+                    Die Welle aus diesem Link ist in diesem Browser nicht gespeichert. Wellen liegen nur im Browser, in dem sie angelegt
+                    wurden. Zum Weitergeben dort „Exportieren“ wählen und die Datei hier mit „Datei importieren“ öffnen.
+                  </li>
+                </ul>
+              )}
             </section>
             {wellen.length > 0 ? (
               <>
