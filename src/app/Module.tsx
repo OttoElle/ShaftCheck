@@ -233,7 +233,7 @@ function modulDetails(p: Welle, m: Modul): [ReactNode, ReactNode][] {
     ];
   }
   const liste = querschnittListe(p);
-  return pruefZeilen(p, m, (_x, i) => `${kerbLabel(liste[i].w.notch.kind)}, d = ${fmt(liste[i].w.d)} mm`);
+  return pruefZeilen(p, m, (x, i) => (liste[i] ? `${kerbLabel(liste[i].w.notch.kind)}, d = ${fmt(liste[i].w.d)} mm` : x.fehler));
 }
 
 /** Übersichtskarte eines Moduls auf der Wellenseite */

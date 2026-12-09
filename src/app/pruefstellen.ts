@@ -54,6 +54,26 @@ export function querschnittPruefstellen(p: Welle): Pruefstelle[] {
   });
 }
 
+/**
+ * Knappe Stellen der Gestaltung ohne Querschnitt (vorab S < 1,5·S_min): Solange sie fehlen, ist der Nachweis
+ * unvollständig. Die Auslastung ist die der Vorprüfung, damit „maßgebend“ nicht auf eine weniger kritische Stelle zeigt.
+ */
+export function offenePruefstellen(p: Welle): Pruefstelle[] {
+  const Smin = p.nachweis.Smin;
+  return kerbstellenStatus(p)
+    .filter((st) => !st.q && (st.status === 'nicht' || st.status === 'kritisch'))
+    .map((st) => ({
+      modul: 'nachweis' as const,
+      kennung: st.kennung,
+      name: st.k.name,
+      status: 'unvollstaendig' as const,
+      auslastung: st.s !== undefined ? Smin / st.s : undefined,
+      kriterium: st.s !== undefined ? 'vorab S' : undefined,
+      offeneStandards: 0,
+      fehler: st.s !== undefined ? `kein Querschnitt, vorab S = ${st.s.toLocaleString('de-DE', { maximumFractionDigits: 2 })}` : 'kein Querschnitt',
+    }));
+}
+
 export function lagerPruefstellen(p: Welle): Pruefstelle[] {
   const l = p.lagerung;
   if (!l) return [];
@@ -116,7 +136,7 @@ export function verformungPruefstellen(p: Welle): Pruefstelle[] {
 
 /** alle Prüfstellen der Welle in Modulreihenfolge */
 export function pruefstellen(p: Welle): Pruefstelle[] {
-  return [...lagerPruefstellen(p), ...verbindungPruefstellen(p), ...rwdrPruefstellen(p), ...verformungPruefstellen(p), ...querschnittPruefstellen(p)];
+  return [...lagerPruefstellen(p), ...verbindungPruefstellen(p), ...rwdrPruefstellen(p), ...verformungPruefstellen(p), ...querschnittPruefstellen(p), ...offenePruefstellen(p)];
 }
 
 /** Zusammenfassung mehrerer Prüfstellen: schlechtester Status und höchste Auslastung */
