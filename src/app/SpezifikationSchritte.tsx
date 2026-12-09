@@ -239,7 +239,7 @@ export function AbschnittSkizze({ p, d, a, schritt, zeilen, geo }: { p: Welle; d
         </clipPath>
       </defs>
       <g clipPath={`url(#${clip})`}>
-        <WellenKontur k={sicht} X={X} yM={yM} s={s} strich={1.1} fuellung={(b) => (b.id === a.id ? 'var(--accent-soft)' : 'var(--surface-2)')} />
+        <WellenKontur k={k} X={X} yM={yM} s={s} strich={1.1} fuellung={(b) => (b.id === a.id ? 'var(--accent-soft)' : 'var(--surface-2)')} />
         {nuten.map((e) => 'xRel' in e && 'laenge' in e && <rect key={e.id} x={X(st.x0 + e.xRel)} y={Yo(r) - 0.5} width={e.laenge * s} height={Math.max(4, a.d * 0.12 * s)} rx={Math.min(6, a.d * 0.06 * s)} fill="var(--surface)" stroke="var(--text)" strokeWidth={1} />)}
         <Mittellinie x1={off} x2={off + (xB - xA) * s} y={yM} />
       </g>
