@@ -37,6 +37,8 @@ export interface Laengsnut {
   doppelt: boolean;
 }
 
+const fmtZahl = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+
 /** Längsnuten, Querbohrungen und nicht exportierte Elemente der Gestaltung */
 export function cadElemente(abschnitte: Abschnitt[]): Pick<CadAuftrag, 'nuten' | 'querbohrungen' | 'fehlt'> {
   const k = kontur(abschnitte);
@@ -49,8 +51,12 @@ export function cadElemente(abschnitte: Abschnitt[]): Pick<CadAuftrag, 'nuten' |
     for (const e of a.elemente) {
       if (e.kind === 'passfeder') {
         const m = passfederFuer(a.d);
-        if (!m || !(e.laenge > m.b)) {
+        if (!m) {
           fehlt.add(`Passfedernut in ${a.name} (keine Passfeder nach DIN 6885-1 für Ø${a.d})`);
+          continue;
+        }
+        if (!(e.laenge > m.b)) {
+          fehlt.add(`Passfedernut in ${a.name} (Nutlänge ${fmtZahl(e.laenge)} mm nicht größer als die Nutbreite b = ${m.b} mm)`);
           continue;
         }
         const x0 = s.x0 + Math.max(0, e.xRel);

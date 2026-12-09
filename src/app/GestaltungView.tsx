@@ -2,7 +2,7 @@
  * Gestaltung einer Welle: Abschnitte von links nach rechts, Skizze mit Mindestkontur und Kerbstellen.
  */
 import { useId, useState, type ReactNode } from 'react';
-import { KEGEL_STEIL, ohneNutVorschlag, kegelUebergang, profilBereich, profilAuslaufLinks, profilBeginn, abschnittsLaengeAendern, kegelWinkel, normiereKegel, neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, aussenkanten, kanteText, kantenHinweise, faseVorschlag, type Kante, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
+import { KEGEL_STEIL, passfederFuer, PASSFEDER_LAENGEN, ohneNutVorschlag, kegelUebergang, profilBereich, profilAuslaufLinks, profilBeginn, abschnittsLaengeAendern, kegelWinkel, normiereKegel, neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, aussenkanten, kanteText, kantenHinweise, faseVorschlag, type Kante, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
 import { fmt, fmtS } from './format';
 import { Explain, Hilfe } from './help';
@@ -138,10 +138,31 @@ export function groessterDurchmesser(p: Welle): { d: number; quelle: 'Entwurf' |
   return m > 0 ? { d: m, quelle: 'Entwurf' } : undefined;
 }
 
+/** Länge einer vorgeschlagenen Passfedernut: größte Vorzugslänge nach DIN 6885-1, die mit 5 mm Abstand je Seite in den Sitz passt */
+export function nutVorschlagLaenge(l: number, d: number): number | undefined {
+  const m = passfederFuer(d);
+  if (!m) return undefined;
+  const passt = PASSFEDER_LAENGEN.filter((x) => x > m.b && x <= l - 10);
+  return passt.length ? passt[passt.length - 1] : undefined;
+}
+
 /** alle Hinweise der Gestaltung (Gestaltungsregeln, Kanten, Länge); Modulseite und Modulkarte nutzen dieselbe Liste */
 export function gestaltungAlleHinweise(p: Welle, g: Gestaltung) {
   const laenge = g.abschnitte.reduce((s, a) => s + a.l, 0);
   return [...gestaltungshinweise(g.abschnitte, g.bohrungen), ...kantenHinweise(g.abschnitte, g.bohrungen), ...laengenHinweis(p, laenge)];
+}
+
+/** Hinweise der Gestaltung als Text, mit den Abschnitten unter d′: für Modulkarte und Bericht */
+export function gestaltungHinweisTexte(p: Welle): string[] {
+  const g = p.gestaltung;
+  if (!g) return [];
+  const d = zuDuenn(g, dStrichFunktion(p));
+  return [
+    ...kontur(g.abschnitte)
+      .filter((s) => d.has(s.abschnitt.id))
+      .map((s) => `${s.abschnitt.name}: dünner als der Richtdurchmesser d′.`),
+    ...gestaltungAlleHinweise(p, g).map((h) => h.text),
+  ];
 }
 
 /** Abschnitte, deren Durchmesser irgendwo unter dem Richtdurchmesser liegt */
@@ -629,12 +650,21 @@ function AbschnittZeile(props: {
     if (istAutoName(a.name)) patch.name = abschnittName(art, props.alle, a.id);
     // Vorschlag je Art: Nabensitz mit Passfedernut, falls noch keine Verbindung angelegt ist; ein unbearbeiteter
     // Vorschlag verschwindet wieder, wenn der Abschnitt kein Nabensitz mehr ist
-    if (art === 'nabensitz' && !a.elemente.some((e) => e.kind === 'passfeder' || e.kind === 'keilwelle' || e.kind === 'pressverband') && a.l > 12)
-      patch.elemente = [...a.elemente, { id: uid(), kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(a.l - 10), vorschlag: true }];
+    const vl = nutVorschlagLaenge(a.l, a.d);
+    if (art === 'nabensitz' && !a.elemente.some((e) => e.kind === 'passfeder' || e.kind === 'keilwelle' || e.kind === 'pressverband') && vl)
+      patch.elemente = [...a.elemente, { id: uid(), kind: 'passfeder', anzahl: 1, xRel: 5, laenge: vl, vorschlag: true }];
     if (art !== 'nabensitz') patch.elemente = ohneNutVorschlag(a.elemente);
     set(patch);
   };
-  const set = (patch: Partial<Abschnitt>) => props.onChange({ ...a, ...patch });
+  const set = (patch: Partial<Abschnitt>) => {
+    // ein unbearbeiteter Nutvorschlag folgt Länge und Durchmesser des Abschnitts
+    const neu = { ...a, ...patch };
+    if ((patch.l !== undefined || patch.d !== undefined) && !patch.elemente) {
+      const vl = nutVorschlagLaenge(neu.l, neu.d);
+      neu.elemente = neu.elemente.flatMap((e) => (e.kind === 'passfeder' && e.vorschlag ? (vl ? [{ ...e, xRel: 5, laenge: vl }] : []) : [e]));
+    }
+    props.onChange(neu);
+  };
   const setU = (u: Uebergang) => set({ uebergang: u });
   const setEl = (j: number, e: Element) => set({ elemente: a.elemente.map((x, k) => (k === j ? ohneVorschlagMarke(e) : x)) });
   return (

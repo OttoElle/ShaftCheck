@@ -46,7 +46,12 @@ export function Explain({ title, children }: { title?: ReactNode; children: Reac
   return (
     <div className="explain-compact" ref={ref}>
       <InfoButton open={open} onClick={toggle} />
-      {title && <span className="muted"> {title}</span>}
+      {title && (
+        <span className="muted explain-titel" onClick={toggle}>
+          {' '}
+          {title}
+        </span>
+      )}
       {open && <div className="explain">{children}</div>}
     </div>
   );

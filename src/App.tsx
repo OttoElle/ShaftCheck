@@ -188,7 +188,7 @@ function Ablauf() {
       <li>
         <span className="nr">1</span>
         <Icon name="welle" size={22} />
-        <span>Welle anlegen: Werkstoff und Sicherheit</span>
+        <span>Welle anlegen: Werkstoff und Betrieb</span>
       </li>
       <li>
         <span className="nr">2</span>

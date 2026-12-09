@@ -6,12 +6,11 @@ import { useState, type ReactNode } from 'react';
 import { kontur } from '../core';
 import { entwurfKennwerte, istDynamisch, lagerMax } from './EntwurfView';
 import { fmt } from './format';
-import { gestaltungAlleHinweise, gestaltungAnlegen, gestaltungLoeschen, zuDuenn } from './GestaltungView';
+import { gestaltungAnlegen, gestaltungHinweisTexte, gestaltungLoeschen } from './GestaltungView';
 import { Icon, type IconName } from './Icons';
 import { kerbLabel, ZEIT_LABEL } from './labels';
 import {
   deffWirksam,
-  dStrichFunktion,
   exportiere,
   gestaltungKerbstellen,
   loeseEntwurf,
@@ -147,14 +146,7 @@ function ModulStatus({ p, m }: { p: Welle; m: Modul }) {
 
 /** Hinweise eines Moduls, die kein Nachweis sind (Gestaltungsregeln, d′ unterschritten): als Marke auf der Karte */
 function modulHinweise(p: Welle, m: Modul): string[] {
-  const g = p.gestaltung;
-  if (m !== 'gestaltung' || !g) return [];
-  const d = zuDuenn(g, dStrichFunktion(p));
-  const duenn = kontur(g.abschnitte).filter((s) => d.has(s.abschnitt.id));
-  return [
-    ...duenn.map((s) => `${s.abschnitt.name}: dünner als d′`),
-    ...gestaltungAlleHinweise(p, g).map((h) => h.text),
-  ];
+  return m === 'gestaltung' ? gestaltungHinweisTexte(p) : [];
 }
 
 function HinweisMarke({ p, m }: { p: Welle; m: Modul }) {

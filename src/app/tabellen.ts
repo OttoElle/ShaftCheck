@@ -34,6 +34,7 @@ export const KV_TABELLE: Wertetabelle = {
     { label: 'd = 25 … 40 mm', sub: 'Zeile b' },
   ],
   zeilen: [
+    { label: 'ohne Behandlung', werte: [1, 1, 1, 1] },
     { label: 'Nitrieren', sub: 'Nht 0,1 … 0,4 mm, 700 … 1000 HV10', werte: [[1.15, 1.25], [1.1, 1.15], [1.5, 2.5], [1.2, 2.0]] },
     { label: 'Einsatzhärten', sub: 'Eht 0,2 … 0,8 mm, 670 … 750 HV', werte: [[1.2, 2.1], [1.1, 1.5], [1.5, 2.5], [1.2, 2.0]] },
     { label: 'Karbonitrierhärten', sub: 'Ht 0,2 … 0,4 mm, ≥ 670 HV10', werte: [[1.1, 1.9], [1.0, 1.4], [1.4, 2.25], [1.1, 1.8]] },

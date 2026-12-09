@@ -156,6 +156,9 @@ function QuerschnittSchritt({ p, q, i, set }: { p: Welle; q: Querschnitt; i: num
       art={p.art}
       kerbe={{ notch: qw.notch, d: qw.d }}
       diagramme={
+        !(['b', 't', 'zd'] as LoadType[]).some((l) => result.components[l].adk) ? (
+          <p className="hint">Keine Ausschlagspannung (nur ruhende Last): kein Dauerbruchnachweis nötig, deshalb S<sub>D</sub> = ∞.</p>
+        ) : (
         <Collapsible summary="Dauerfestigkeitsschaubild">
           <Explain title="So liest man das Schaubild">
             Die Kurve zeigt, welche Spannungsamplitude das Bauteil bei einer bestimmten Mittelspannung dauerhaft erträgt. Je
@@ -168,6 +171,7 @@ function QuerschnittSchritt({ p, q, i, set }: { p: Welle; q: Querschnitt; i: num
             ))}
           </div>
         </Collapsible>
+        )
       }
     />
   ) : unbelastet ? (

@@ -18,7 +18,7 @@ import { zahnkraefte } from '../core';
 import { entwurfItems, entwurfKennwerte, istDynamisch, LAGE_TEXT, lagerMax, Verlaeufe } from './EntwurfView';
 import { diMaxFunktion, loeseEntwurf, querschnittListe } from './model';
 import { kerbTagStatus } from './pruefstellen';
-import { ART_LABEL, dStrichFunktion, WellenSkizze, zuDuenn } from './GestaltungView';
+import { ART_LABEL, dStrichFunktion, gestaltungHinweisTexte, WellenSkizze, zuDuenn } from './GestaltungView';
 import { aussenkanten, bohrerwinkel, kanteText, kontur, werteKollektivAus, WOEHLER_STANDARD } from '../core';
 import { ANORDNUNG_NAME, BAUART_NAME, KATALOGWERTE, S0_BETRIEB_NAME } from '../core';
 import { betriebsviskositaet, lagerErgebnis } from './lagerModel';
@@ -539,6 +539,16 @@ function GestaltungBericht({ p }: { p: Welle }) {
             ))}
           </tbody>
         </table>
+      )}
+      {gestaltungHinweisTexte(p).length > 0 && (
+        <>
+          <h3 className="r-h3">Hinweise zur Gestaltung</h3>
+          <ul className="r-liste">
+            {gestaltungHinweisTexte(p).map((h) => (
+              <li key={h}>{h}</li>
+            ))}
+          </ul>
+        </>
       )}
       {p.entwurf && stellen.length > 0 && <p className="r-muted">Vorab: vorläufige Sicherheiten mit Entwurfslasten und Standardwerten; verbindlich ist der Nachweis. G = glatte Stelle oder innere Kerbe, nur aufgeführt, wenn knapp.</p>}
       {g.abschnitte.filter((a) => a.art === 'dichtung').map((a) => (

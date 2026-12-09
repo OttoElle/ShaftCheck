@@ -25,4 +25,9 @@ describe('cadElemente', () => {
     const { fehlt } = cadElemente([ab('a', 40, 50, { elemente: [{ id: 'k', kind: 'keilwelle', profil: 'keilwelle', xRel: 0, laenge: 30, df: 36, auslauf: 5 }] })]);
     expect(fehlt).toHaveLength(1);
   });
+
+  it('zu kurze Passfedernut: Meldung nennt die Länge als Ursache', () => {
+    const { fehlt } = cadElemente([ab('n', 42, 20, { elemente: [{ id: 'p', kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 10 }] })]);
+    expect(fehlt[0]).toMatch(/Nutlänge 10 mm nicht größer als die Nutbreite b = 12 mm/);
+  });
 });
