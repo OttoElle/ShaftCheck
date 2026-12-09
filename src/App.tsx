@@ -8,7 +8,7 @@ import { importiere, laden, neueWelle, pflegeStandard, speichern, type Welle } f
 import { NachweisSeite, WelleSeite } from './app/ProjectView';
 import { EntwurfSeite } from './app/EntwurfView';
 import { GestaltungSeite } from './app/GestaltungView';
-import { href, MODULE, ModulAktionen, ModulKopf, modulTitel, WellenListe, WellenSeite, type Modul } from './app/Module';
+import { href, MODULE, ModulAktionen, ModulKopf, ModulLeiste, WellenListe, WellenSeite, type Modul } from './app/Module';
 import { Report } from './app/Report';
 import { LagerSeite } from './app/LagerView';
 import { VerformungSeite } from './app/VerformungView';
@@ -90,13 +90,12 @@ export default function App() {
           <span>/</span>
           <a href="#/">Wellen</a>
           <span>/</span>
-          <a href={href(projekt.id)}>{projekt.name || 'Unbenannt'}</a>
-          {(route.modul || route.bericht) && (
-            <>
-              <span>/</span>
-              <a href={href(projekt.id, route.bericht ? 'bericht' : route.modul)}>{route.bericht ? 'Bericht' : modulTitel(route.modul!)}</a>
-            </>
-          )}
+          <a href={href(projekt.id)} aria-current={!route.modul && !route.bericht ? 'page' : undefined} className={!route.modul && !route.bericht ? 'crumb-aktiv' : undefined}>
+            {projekt.name || 'Unbenannt'}
+          </a>
+          <span className="ml-trenner">/</span>
+          {/* dritter Pfadteil = Modulleiste: alle Module mit Status, das offene hervorgehoben */}
+          <ModulLeiste p={projekt} aktiv={route.modul} bericht={route.bericht} set={(patch) => update({ ...projekt, ...patch })} />
         </nav>}
       </header>
 

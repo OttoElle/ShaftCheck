@@ -20,7 +20,7 @@ import {
   type Welle,
 } from './model';
 import { Auslastung, AuslastungBalken, StatusBadge } from './ui';
-import { pruefstellen, zusammenfassung, type Pruefstelle } from './pruefstellen';
+import { pruefstellen, STATUS_TEXT, zusammenfassung, type Pruefstelle } from './pruefstellen';
 import { BAUART_NAME } from '../core';
 import { lagerungAnlegen } from './lagerModel';
 import { ART_NAME, verbindungen, verbindungenAnlegen } from './passfederModel';
@@ -251,6 +251,91 @@ function modulDetails(p: Welle, m: Modul): [ReactNode, ReactNode][] {
   return pruefZeilen(p, m, (x, i) => (liste[i] ? `${kerbLabel(liste[i].w.notch.kind)}, d = ${fmt(liste[i].w.d)} mm` : x.fehler));
 }
 
+/** Ein Modul anlegen (gleich auf Wellenseite und in der Modulleiste); undefined, wenn eine Voraussetzung fehlt */
+export function modulAnlegen(p: Welle, m: Modul): Partial<Welle> | undefined {
+  switch (m) {
+    case 'entwurf':
+      return entwurfAnlegen();
+    case 'gestaltung':
+      return gestaltungAnlegen(p);
+    case 'lagerung':
+      return lagerungAnlegen(p);
+    case 'verbindungen':
+      return verbindungenAnlegen();
+    case 'verformung':
+      return verformungAnlegen(p);
+    case 'spezifikation':
+      return p.gestaltung ? spezifikationAnlegen() : undefined;
+    default:
+      return undefined;
+  }
+}
+
+const ANLEGEN_TITEL: Partial<Record<Modul, (p: Welle) => string | undefined>> = {
+  lagerung: (p) => (p.entwurf ? 'Lagerkräfte aus dem Entwurf, Bohrungen aus den Lagersitzen' : undefined),
+  verbindungen: () => 'Verbindungen an den Lasten des Entwurfs oder aus der Gestaltung',
+  verformung: () => 'Braucht die Kontur aus der Gestaltung; Lager und Lasten kommen aus dem Entwurf',
+  spezifikation: (p) => (p.gestaltung ? 'Toleranzen aus der Kontur der Gestaltung' : 'Braucht zuerst eine Gestaltung'),
+  gestaltung: () => 'Beginnt mit dem linken Wellenende; weitere Abschnitte fügst du rechts an',
+};
+
+/** Farbe des Statuspunkts in der Modulleiste, wie die Status-Etiketten */
+function punktKlasse(p: Welle, m: Modul): string {
+  const st = zusammenfassung(modulPruefstellen(p, m)).status;
+  if (st) return st === 'erfuellt' || st === 'unbelastet' ? 'ok' : st === 'nicht' ? 'fail' : st === 'standard' ? 'std' : st === 'nichtAbgedeckt' ? 'na' : 'open';
+  return modulHinweise(p, m).length ? 'hinweis' : '';
+}
+
+/**
+ * Modulleiste im Pfad der Kopfzeile: Wellen / ‹Welle› / Module … · Bericht. Ersetzt den dritten Pfadteil, damit es nur
+ * eine Navigation gibt. Nicht angelegte Module sind grau; ein Klick legt sie an und öffnet sie.
+ */
+export function ModulLeiste({ p, aktiv, bericht, set }: { p: Welle; aktiv?: Modul; bericht?: boolean; set: (patch: Partial<Welle>) => void }) {
+  return (
+    <div className="modulleiste" role="list">
+      {MODULE.map((m) => {
+        const da = angelegt(p, m.key);
+        const neu = da ? undefined : modulAnlegen(p, m.key);
+        const st = da ? punktKlasse(p, m.key) : '';
+        const z = da ? zusammenfassung(modulPruefstellen(p, m.key)) : undefined;
+        const tip = !da ? (neu ? `${m.titel} anlegen` : ANLEGEN_TITEL[m.key]?.(p)) : z?.status ? `${m.titel}: ${z.n > 1 && z.status !== 'erfuellt' ? `${z.anzahl} ` : ''}${STATUS_TEXT[z.status]}` : st === 'hinweis' ? `${m.titel}: ${modulHinweise(p, m.key).length} Hinweise` : m.titel;
+        const klasse = ['ml-eintrag', m.key === aktiv && !bericht ? 'aktiv' : '', da ? '' : 'leer'].filter(Boolean).join(' ');
+        const inhalt = (
+          <>
+            <Icon name={m.icon} size={15} />
+            <span className="ml-name">{m.titel === 'Welle-Nabe-Verbindungen' ? 'Verbindungen' : m.titel}</span>
+            {da ? st && <i className={`ml-punkt ${st}`} aria-hidden /> : <span className="ml-plus" aria-hidden>+</span>}
+          </>
+        );
+        return da ? (
+          <a key={m.key} role="listitem" className={klasse} href={href(p.id, m.key)} title={tip} aria-current={m.key === aktiv && !bericht ? 'page' : undefined}>
+            {inhalt}
+          </a>
+        ) : (
+          <button
+            key={m.key}
+            role="listitem"
+            type="button"
+            className={klasse}
+            title={tip}
+            disabled={!neu}
+            onClick={() => {
+              set(neu!);
+              window.location.hash = href(p.id, m.key);
+            }}
+          >
+            {inhalt}
+          </button>
+        );
+      })}
+      <a className={['ml-eintrag ml-bericht', bericht ? 'aktiv' : ''].filter(Boolean).join(' ')} href={href(p.id, 'bericht')} title="Bericht" aria-current={bericht ? 'page' : undefined}>
+        <Icon name="report" size={15} />
+        <span className="ml-name">Bericht</span>
+      </a>
+    </div>
+  );
+}
+
 /** Übersichtskarte eines Moduls auf der Wellenseite */
 function ModulKarte({ p, m, set }: { p: Welle; m: (typeof MODULE)[number]; set: (patch: Partial<Welle>) => void }) {
   const [offen, setOffen] = useState(false);
@@ -275,28 +360,8 @@ function ModulKarte({ p, m, set }: { p: Welle; m: (typeof MODULE)[number]; set: 
             <a className="button" href={href(p.id, m.key)}>
               <Icon name="oeffnen" /> Öffnen
             </a>
-          ) : m.key === 'lagerung' ? (
-            <button onClick={() => anlegen(lagerungAnlegen(p))} title={p.entwurf ? 'Lagerkräfte aus dem Entwurf, Bohrungen aus den Lagersitzen' : undefined}>
-              <Icon name="plus" /> Anlegen
-            </button>
-          ) : m.key === 'verbindungen' ? (
-            <button onClick={() => anlegen(verbindungenAnlegen())} title="Verbindungen an den Lasten des Entwurfs oder aus der Gestaltung">
-              <Icon name="plus" /> Anlegen
-            </button>
-          ) : m.key === 'verformung' ? (
-            <button onClick={() => anlegen(verformungAnlegen(p))} title="Braucht die Kontur aus der Gestaltung; Lager und Lasten kommen aus dem Entwurf">
-              <Icon name="plus" /> Anlegen
-            </button>
-          ) : m.key === 'spezifikation' ? (
-            <button onClick={() => anlegen(spezifikationAnlegen())} disabled={!p.gestaltung} title={p.gestaltung ? 'Toleranzen aus der Kontur der Gestaltung' : 'Braucht zuerst eine Gestaltung'}>
-              <Icon name="plus" /> Anlegen
-            </button>
-          ) : m.key === 'entwurf' ? (
-            <button onClick={() => anlegen(entwurfAnlegen())}>
-              <Icon name="plus" /> Anlegen
-            </button>
           ) : (
-            <button onClick={() => anlegen(gestaltungAnlegen(p))} title="Beginnt mit dem linken Wellenende; weitere Abschnitte fügst du rechts an">
+            <button onClick={() => anlegen(modulAnlegen(p, m.key)!)} disabled={!modulAnlegen(p, m.key)} title={ANLEGEN_TITEL[m.key]?.(p)}>
               <Icon name="plus" /> Anlegen
             </button>
           )}
