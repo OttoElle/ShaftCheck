@@ -3,7 +3,7 @@ import { BetriebGrunddaten, NachweisEinstellungenAbschnitt } from './BetriebView
 import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../core';
 import { K1Diagramm } from './Diagrams';
 import { DerivedBar, werkstoffItems } from './Derived';
-import { groessterDurchmesser } from './GestaltungView';
+import { gestaltungAnlegen, groessterDurchmesser } from './GestaltungView';
 import { NachweisSkizze, SicherheitsUebersicht } from './NachweisSkizze';
 import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
@@ -335,6 +335,21 @@ export function NachweisSeite(props: {
 
       <Hinzufuegen
         quelle="aus den Kerbstellen der Gestaltung"
+        quelleFehlt={
+          p.gestaltung
+            ? undefined
+            : {
+                text: 'Querschnitte entstehen aus den Kerbstellen der Gestaltung.',
+                aktion: {
+                  key: 'gestaltung',
+                  label: 'Gestaltung anlegen',
+                  onClick: () => {
+                    set(gestaltungAnlegen(p));
+                    window.location.hash = href(p.id, 'gestaltung');
+                  },
+                },
+              }
+        }
         vorschlaege={[
           ...offeneKerbstellen.map((k) => ({ key: k.id, label: `${kerbIndex(k.id)} ${k.name}`, title: `${k.art === 'glatt' ? 'ohne Kerbe' : kerbLabel(k.notch.kind)} bei x = ${fmt(k.x, 1)} mm`, onClick: () => anlegen([k]) })),
           ...(offeneKerbstellen.length > 1 ? [{ key: 'alle', label: `Alle ${offeneKerbstellen.length} offenen Stellen`, onClick: () => anlegen(offeneKerbstellen) }] : []),

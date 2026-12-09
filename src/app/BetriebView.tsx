@@ -40,6 +40,7 @@ export function BetriebGrunddaten({ p, set }: { p: Welle; set: (patch: Partial<W
       <div className="grid three">
         <NumberField
           label="Drehzahl n"
+          anker="drehzahl"
           unit="1/min"
           value={p.drehzahl}
           min={0}
@@ -48,6 +49,7 @@ export function BetriebGrunddaten({ p, set }: { p: Welle; set: (patch: Partial<W
         />
         <NumberField
           label={<>Lebensdauer L<sub>h</sub></>}
+          anker="Lh"
           unit="h"
           value={p.Lh}
           min={0}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { springeZuFeld } from './app/ui';
 import { Icon } from './app/Icons';
 import { DrehLogo, Logo } from './app/Logo';
 import { Explain } from './app/help';
@@ -212,6 +213,12 @@ function ModulInhalt({ p, modul, qid, onChange }: { p: Welle; modul: Modul; qid?
   // Stand beim Öffnen, für „Verwerfen“
   const [start] = useState(p);
   const [runde, setRunde] = useState(0);
+  // dritter Teil des Pfads: in den übrigen Modulen ein Feld, zu dem gesprungen wird (z. B. …/grunddaten/drehzahl)
+  useEffect(() => {
+    if (!qid || modul === 'nachweis') return;
+    const t = setTimeout(() => springeZuFeld(qid), 80);
+    return () => clearTimeout(t);
+  }, [qid, modul]);
   const ohneZeit = (x: Welle) => JSON.stringify({ ...x, geaendert: '' });
   const geaendert = useMemo(() => ohneZeit(p) !== ohneZeit(start), [p, start]);
   const aktionen = (

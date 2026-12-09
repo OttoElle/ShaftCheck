@@ -77,7 +77,7 @@ export function RwdrPanel(props: {
         <SelectField label="Medium" value={r.medium} options={RWDR_MEDIEN.map((m) => ({ value: m.key, label: m.name }))} onChange={(medium) => set({ medium })} hint={<Hilfe was="Was abgedichtet wird, meist das Getriebeöl." wofuer="Verträglichkeit mit dem Dichtungswerkstoff." />} />
         <NumberField label="Dauertemperatur" unit="°C" value={r.temperatur} onChange={(temperatur) => set({ temperatur })} hint={<Hilfe was="Dauertemperatur an der Dichtlippe, etwa Öltemperatur." woher="Ohne Angabe wie die Lagertemperatur ansetzen." wofuer="Grenztemperatur des Dichtungswerkstoffs." />} />
         <NumberField label="Druckunterschied Δp" unit="bar" value={r.druck} min={0} onChange={(druck) => set({ druck })} hint={<Hilfe was="Überdruck auf der Ölseite gegenüber außen; 0 = drucklos." woher="Getriebe mit Entlüftung sind drucklos." wofuer="Mit Druck gelten engere Grenzen für n und v (DIN 3760, Tabelle 4)." />} />
-        <Uebernommen label="Drehzahl n" unit="1/min" wert={props.drehzahl ? fmt(props.drehzahl) : undefined} quelle="Grunddaten" href={props.grunddaten} hint={<Hilfe wofuer="Umfangsgeschwindigkeit an der Dichtlippe." />} />
+        <Uebernommen label="Drehzahl n" feld="drehzahl" unit="1/min" wert={props.drehzahl ? fmt(props.drehzahl) : undefined} quelle="Grunddaten" href={props.grunddaten} hint={<Hilfe wofuer="Umfangsgeschwindigkeit an der Dichtlippe." />} />
         <div className="field stufe-weg">
           <Checkbox label="Schmutz" checked={r.schmutz} onChange={(schmutz) => set({ schmutz })} hint={<Hilfe was="Schmutz von außen oder verschmutztes Medium." wofuer="Empfehlung für Schutzlippe oder Vorschaltdichtung." />} />
         </div>

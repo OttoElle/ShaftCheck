@@ -84,7 +84,13 @@ export interface Hinzu {
  * Hinzufügen in allen Listen gleich: zuerst Vorschläge aus anderen Modulen (Lasten, Elemente, Kerbstellen),
  * dann die freien Arten.
  */
-export function Hinzufuegen(props: { vorschlaege?: Hinzu[]; quelle?: string; frei: Hinzu[] }) {
+export function Hinzufuegen(props: {
+  vorschlaege?: Hinzu[];
+  quelle?: string;
+  /** Die Quelle der Vorschläge fehlt (z. B. keine Gestaltung): kurzer Satz und Knopf, der sie anlegt */
+  quelleFehlt?: { text: ReactNode; aktion: Hinzu };
+  frei: Hinzu[];
+}) {
   const v = props.vorschlaege ?? [];
   const knopf = (x: Hinzu, primaer?: boolean) => (
     <button key={x.key} className={primaer ? 'vorschlag' : undefined} title={x.title} onClick={x.onClick}>
@@ -97,6 +103,13 @@ export function Hinzufuegen(props: { vorschlaege?: Hinzu[]; quelle?: string; fre
         <div className="hinzu-zeile">
           <span className="hinzu-titel">{props.quelle ? `Vorschläge ${props.quelle}` : 'Vorschläge'}</span>
           <div className="actions">{v.map((x) => knopf(x, true))}</div>
+        </div>
+      )}
+      {!v.length && props.quelleFehlt && (
+        <div className="hinzu-zeile">
+          <span className="hinzu-titel">Vorschläge</span>
+          <span className="hint">{props.quelleFehlt.text}</span>
+          <div className="actions">{knopf(props.quelleFehlt.aktion, true)}</div>
         </div>
       )}
       <div className="hinzu-zeile">

@@ -177,7 +177,7 @@ export function VerformungSeite({ p, set }: { p: Welle; set: (patch: Partial<Wel
               hint={<Hilfe was="Stützstellen der Biegelinie. Ohne Entwurf die Mitte der Lagersitze." />}
             />
             <Uebernommen label="Lasten" wert={p.entwurf ? <>{p.entwurf.lasten.length} Lasten, Nennwerte ohne K<sub>A</sub></> : undefined} quelle="Entwurf" href={href(p.id, 'entwurf')} hint={<Hilfe wofuer="Biegemomente und Torsionsmoment; die Verformung im Betrieb rechnet mit Nennlasten." />} />
-            <Uebernommen label="Drehzahl n" unit="1/min" wert={p.drehzahl ? fmt(p.drehzahl) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Vergleich mit der biegekritischen Drehzahl." />} />
+            <Uebernommen label="Drehzahl n" feld="drehzahl" unit="1/min" wert={p.drehzahl ? fmt(p.drehzahl) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Vergleich mit der biegekritischen Drehzahl." />} />
           </div>
           <div className="grid three">
             <NumberField label="Elastizitätsmodul E" unit="N/mm²" value={v.E} min={0} onChange={(E) => setV({ E })} standard={std('E', v.E)} hint={<Hilfe woher="Stahl 210 000 N/mm², Gusseisen mit Kugelgraphit etwa 170 000 N/mm²." />} />

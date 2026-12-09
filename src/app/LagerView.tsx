@@ -308,7 +308,7 @@ function LagerSchritt({ p, set, id }: { p: Welle; set: (patch: Partial<Welle>) =
               onChange={(festlager) => setL({ festlager })}
             />
           )}
-          <Uebernommen label="Drehzahl n" kurz="n" unit="1/min" wert={p.drehzahl ? fmt(p.drehzahl) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Umrechnung der Lebensdauer in Stunden." />} />
+          <Uebernommen label="Drehzahl n" feld="drehzahl" kurz="n" unit="1/min" wert={p.drehzahl ? fmt(p.drehzahl) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Umrechnung der Lebensdauer in Stunden." />} />
           {ausEntwurf && <LastfaktorenAusEntwurf welleId={p.id} werte={p.entwurf!} />}
         </div>
         {ausEntwurf ? (
@@ -355,7 +355,7 @@ function LagerSchritt({ p, set, id }: { p: Welle; set: (patch: Partial<Welle>) =
               />
             }
           />
-          <Uebernommen label={<>Lebensdauer L<sub>h</sub></>} kurz={<>L<sub>h</sub></>} unit="h" wert={fmt(p.Lh, 0)} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Grenze für den Nachweis der Lebensdauer." />} />
+          <Uebernommen label={<>Lebensdauer L<sub>h</sub></>} feld="Lh" kurz={<>L<sub>h</sub></>} unit="h" wert={fmt(p.Lh, 0)} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Grenze für den Nachweis der Lebensdauer." />} />
           <SelectField
             label="Zuverlässigkeit"
             kurz="Zuverl."

@@ -26,7 +26,7 @@ import { DerivedBar, type Derived } from './Derived';
 import { fmt, fmtN, fmtS } from './format';
 import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
-import { uid, type Welle, type Zeitverlauf } from './model';
+import { entwurfAnlegen, uid, type Welle, type Zeitverlauf } from './model';
 import { markierer, offeneStandardKeys, type StandardMarke } from './standard';
 import { KompaktAnsicht, NurGefuehrt, SchrittKarte, Schrittfolge, useSchritt, type Ansicht, type SchrittInfo } from './schritte';
 import { ART_NAME, verbindungStandard, mindestwerte, type MindestKey, freieLasten, freiePassfedern, inGestaltung, lastwechsel, verbindungStandardPasst, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, wellenseite, type WnvElement, type Verbindung, type PfWerkstoffEingabe, pvArtFuer, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
@@ -1012,6 +1012,21 @@ export function VerbindungenSeite({ p, set }: { p: Welle; set: (patch: Partial<W
           </Explain>
           <Hinzufuegen
             quelle="aus Entwurf und Gestaltung"
+            quelleFehlt={
+              p.entwurf || p.gestaltung
+                ? undefined
+                : {
+                    text: 'Verbindungen entstehen an den Lasten des Entwurfs.',
+                    aktion: {
+                      key: 'entwurf',
+                      label: 'Entwurf anlegen',
+                      onClick: () => {
+                        set(entwurfAnlegen());
+                        window.location.hash = href(p.id, 'entwurf');
+                      },
+                    },
+                  }
+            }
             vorschlaege={[
               ...lasten.map((x) => ({ key: x.id, label: `An ${x.name}`, title: `Nabe an der Last „${x.name}“ bei x = ${fmt(x.x)} mm; die Art lässt sich danach wählen`, onClick: () => neu(verbindungAnLast(p, x)) })),
               ...federn.map((x) => ({ key: x.id, label: x.name, title: 'Passfeder aus der Gestaltung übernehmen', onClick: () => neu(verbindungAusElement(p, x)) })),

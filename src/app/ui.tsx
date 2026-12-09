@@ -91,6 +91,8 @@ export function Field(props: {
   optional?: boolean;
   /** weitere Etiketten auf dem Rahmen (z. B. Quelle eines übernommenen Werts) */
   tags?: ReactNode;
+  /** Sprungziel für Links aus anderen Modulen (#/p/<welle>/<modul>/<anker>) */
+  anker?: string;
   children: (id: string) => ReactNode;
 }) {
   const id = useId();
@@ -112,7 +114,7 @@ export function Field(props: {
     );
   }
   return (
-    <div className={['field', tabOffen ? 'field-wide' : '', props.standard?.aktiv ? 'std' : ''].filter(Boolean).join(' ')} ref={ref}>
+    <div id={props.anker ? ankerId(props.anker) : undefined} className={['field', tabOffen ? 'field-wide' : '', props.standard?.aktiv ? 'std' : ''].filter(Boolean).join(' ')} ref={ref}>
       <div className="field-label">
         <label htmlFor={id}>{props.label}</label>
         {props.hint && <InfoButton open={open} onClick={toggle} />}
@@ -140,18 +142,34 @@ export function Field(props: {
   );
 }
 
+/** DOM-id eines Sprungziels (Field-Prop `anker`) */
+export const ankerId = (anker: string) => `feld-${anker}`;
+
+/** Springt zum Feld mit diesem Anker, setzt den Fokus hinein und hebt es kurz hervor */
+export function springeZuFeld(anker: string) {
+  const el = document.getElementById(ankerId(anker));
+  if (!el) return false;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.querySelector<HTMLElement>('input, select, textarea')?.focus({ preventScroll: true });
+  el.classList.add('angesprungen');
+  setTimeout(() => el.classList.remove('angesprungen'), 2000);
+  return true;
+}
+
 /**
  * Feldzustand „übernommen“: Der Wert gehört einem anderen Modul (z. B. den Grunddaten) und wird hier nur angezeigt.
  * Das Etikett nennt die Quelle und führt dorthin; fehlt der Wert, sagt das Feld, wo er einzugeben ist.
  */
-export function Uebernommen(props: { label: ReactNode; kurz?: ReactNode; wert?: ReactNode; unit?: string; quelle: string; href?: string; hint?: ReactNode }) {
+export function Uebernommen(props: { label: ReactNode; kurz?: ReactNode; wert?: ReactNode; unit?: string; quelle: string; href?: string; feld?: string; hint?: ReactNode }) {
   const fehlt = props.wert === undefined || props.wert === '';
+  // mit Feld: direkt zum Eingabefeld im Quellmodul
+  const ziel = props.href && props.feld ? `${props.href}/${props.feld}` : props.href;
   if (useKompakt())
     return (
       <span className="kompakt-feld kompakt-wert">
         <span className="kompakt-label">{props.kurz ?? props.label}</span>
-        <span className={fehlt ? 'wert fehlt' : 'wert'}>{fehlt ? 'fehlt' : <>{props.wert}{props.unit && <> {props.unit}</>}</>}</span>
-        <a className="kompakt-quelle" href={props.href}>{props.quelle}</a>
+        <span className={fehlt ? 'wert fehlt' : 'wert'}>{fehlt ? ziel ? <a href={ziel}>fehlt</a> : 'fehlt' : <>{props.wert}{props.unit && <> {props.unit}</>}</>}</span>
+        <a className="kompakt-quelle" href={ziel}>{props.quelle}</a>
       </span>
     );
   return (
@@ -160,14 +178,14 @@ export function Uebernommen(props: { label: ReactNode; kurz?: ReactNode; wert?: 
       unit={fehlt ? undefined : props.unit}
       hint={props.hint}
       tags={
-        <a className="quelle-tag" href={props.href} title={`Wert aus ${props.quelle}; dort ändern`}>
+        <a className="quelle-tag" href={ziel} title={`Wert aus ${props.quelle}; dort ändern`}>
           aus {props.quelle}
         </a>
       }
     >
       {(id) => (
         <span id={id} className={fehlt ? 'uebernommen-wert fehlt' : 'uebernommen-wert'}>
-          {fehlt ? `fehlt, in ${props.quelle} eingeben` : props.wert}
+          {fehlt ? ziel ? <a href={ziel}>fehlt, in {props.quelle} eingeben</a> : `fehlt, in ${props.quelle} eingeben` : props.wert}
         </span>
       )}
     </Field>
@@ -297,6 +315,7 @@ export function NumberField(props: {
   tabelle?: Wertetabelle;
   standard?: StandardMarke;
   optional?: boolean;
+  anker?: string;
 }) {
   const zeige = (v: number | undefined) => (v === undefined ? '' : zeigeZahl(v));
   const [text, setText] = useState(zeige(props.value));
@@ -316,6 +335,7 @@ export function NumberField(props: {
       hint={props.hint}
       standard={props.standard}
       optional={props.optional}
+      anker={props.anker}
       tabelle={
         props.tabelle
           ? (schliessen) => (
