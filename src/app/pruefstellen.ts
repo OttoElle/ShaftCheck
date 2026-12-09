@@ -5,7 +5,7 @@
 import { kontur, pruefeRwdr } from '../core';
 import { massgebendesKriterium, rwdrKriterien, type Kriterium } from './kriterien';
 import { lagerErgebnis, lagerKriterien, lagerStandardPasst } from './lagerModel';
-import { berechne, kerbstellenStatus, querschnittKriterien, querschnittListe, type Welle } from './model';
+import { berechne, drehzahlNoetig, kerbstellenStatus, querschnittKriterien, querschnittListe, welleSichtbar, type Welle } from './model';
 import type { Modul } from './navigation';
 import { rechneVerbindung, verbindungen, verbindungStandardPasst } from './passfederModel';
 import { offeneStandards } from './SectionEditor';
@@ -16,7 +16,7 @@ export { STATUS_TEXT, type PruefStatus } from './labels';
 
 
 export interface Pruefstelle {
-  modul: Extract<Modul, 'lagerung' | 'verbindungen' | 'gestaltung' | 'verformung' | 'nachweis'>;
+  modul: Extract<Modul, 'grunddaten' | 'lagerung' | 'verbindungen' | 'gestaltung' | 'verformung' | 'nachweis'>;
   /** Kennung wie in der App (K1, Q1, Lager A, V1, D1, F1) */
   kennung: string;
   name: string;
@@ -72,6 +72,17 @@ export function offenePruefstellen(p: Welle): Pruefstelle[] {
       offeneStandards: 0,
       fehler: st.s !== undefined ? `kein Querschnitt, vorab S = ${st.s.toLocaleString('de-DE', { maximumFractionDigits: 2 })}` : 'kein Querschnitt',
     }));
+}
+
+/**
+ * Grunddaten als Prüfstelle, nur wenn etwas offen ist: fehlende Drehzahl (wenn ein Modul sie braucht) oder ungeprüfte
+ * Standardwerte. Werkstoff, K_V usw. gelten für alle Querschnitte, deshalb zählen sie zum Gesamtstatus.
+ */
+export function grunddatenPruefstellen(p: Welle): Pruefstelle[] {
+  const offen = offeneStandardKeys(p.standard, p, (k) => welleSichtbar(p, k)).length;
+  const basis = { modul: 'grunddaten' as const, kennung: 'W', name: 'Grunddaten', offeneStandards: offen };
+  if (!p.drehzahl && drehzahlNoetig(p)) return [{ ...basis, status: 'unvollstaendig', fehler: 'Drehzahl fehlt' }];
+  return offen ? [{ ...basis, status: 'standard', fehler: `${offen} Standardwert${offen === 1 ? '' : 'e'} offen` }] : [];
 }
 
 export function lagerPruefstellen(p: Welle): Pruefstelle[] {
@@ -136,7 +147,7 @@ export function verformungPruefstellen(p: Welle): Pruefstelle[] {
 
 /** alle Prüfstellen der Welle in Modulreihenfolge */
 export function pruefstellen(p: Welle): Pruefstelle[] {
-  return [...lagerPruefstellen(p), ...verbindungPruefstellen(p), ...rwdrPruefstellen(p), ...verformungPruefstellen(p), ...querschnittPruefstellen(p), ...offenePruefstellen(p)];
+  return [...grunddatenPruefstellen(p), ...lagerPruefstellen(p), ...verbindungPruefstellen(p), ...rwdrPruefstellen(p), ...verformungPruefstellen(p), ...querschnittPruefstellen(p), ...offenePruefstellen(p)];
 }
 
 /** Zusammenfassung mehrerer Prüfstellen: schlechtester Status und höchste Auslastung */

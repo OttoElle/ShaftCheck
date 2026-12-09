@@ -9,7 +9,7 @@ import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain, Hilfe } from './help';
 import { kerbLabel } from './labels';
-import { deffWirksam, kerbstellenStatus, querschnittAusKerbstelle, querschnittListe, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
+import { deffWirksam, einstellungSichtbar, welleSichtbar, kerbstellenStatus, querschnittAusKerbstelle, querschnittListe, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
 import { QuerschnittKompakt, SectionWizard } from './SectionEditor';
 import { SchrittKarte, type Ansicht } from './schritte';
 import { Hinweise, Checkbox, Field, HerkunftWahl, NumberField, SelectField, StandardLeiste, PruefStatusKopf, Uebernommen } from './ui';
@@ -26,23 +26,6 @@ const GRUPPEN = Object.keys(MATERIAL_GROUP_LABELS) as MaterialGroup[];
 
 /** Einmal mit „Fertig“ abgeschlossene Querschnitte öffnen kompakt, alle anderen geführt */
 const fertig = (q: Querschnitt) => (q.fortschritt ?? -1) >= 3;
-
-/** true, wenn der Standardwert auf der Wellenseite gerade als Eingabe zu sehen ist */
-function welleSichtbar(p: Welle, k: string): boolean {
-  if (k.startsWith('eigenerWerkstoff.')) return p.werkstoffName === 'eigener';
-  if (k === 'lastkollektiv') return !!p.lastkollektiv;
-  return true;
-}
-
-/** true, wenn der Standardwert der Nachweis-Einstellungen gerade als Eingabe zu sehen ist */
-function einstellungSichtbar(p: Welle, k: string): boolean {
-  const e = p.nachweis;
-  if (k === 'Smin' || k === 'ermuedung') return true;
-  if (e.ermuedung !== 'teil4') return false;
-  if (k === 'NL') return e.NLQuelle === 'eigen';
-  if (k === 'parameter.DM') return !!p.lastkollektiv;
-  return true;
-}
 
 /** Allgemeine Daten der Welle: Bauteil, Werkstoff, Wärmebehandlung, Oberfläche */
 export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {

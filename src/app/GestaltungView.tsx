@@ -138,6 +138,12 @@ export function groessterDurchmesser(p: Welle): { d: number; quelle: 'Entwurf' |
   return m > 0 ? { d: m, quelle: 'Entwurf' } : undefined;
 }
 
+/** alle Hinweise der Gestaltung (Gestaltungsregeln, Kanten, Länge); Modulseite und Modulkarte nutzen dieselbe Liste */
+export function gestaltungAlleHinweise(p: Welle, g: Gestaltung) {
+  const laenge = g.abschnitte.reduce((s, a) => s + a.l, 0);
+  return [...gestaltungshinweise(g.abschnitte, g.bohrungen), ...kantenHinweise(g.abschnitte, g.bohrungen), ...laengenHinweis(p, laenge)];
+}
+
 /** Abschnitte, deren Durchmesser irgendwo unter dem Richtdurchmesser liegt */
 export function zuDuenn(g: Gestaltung, dStrich: ((x: number) => number) | undefined): Set<string> {
   const out = new Set<string>();
@@ -191,7 +197,7 @@ export function GestaltungSeite(props: {
   const diMax = diMaxFunktion(p);
   const duenn = zuDuenn(g, dStrich);
   const laenge = g.abschnitte.reduce((s, a) => s + a.l, 0);
-  const hinweise = [...gestaltungshinweise(g.abschnitte, g.bohrungen), ...kantenHinweise(g.abschnitte, g.bohrungen), ...laengenHinweis(p, laenge)];
+  const hinweise = gestaltungAlleHinweise(p, g);
   const kanten = aussenkanten(g.abschnitte);
 
   return (

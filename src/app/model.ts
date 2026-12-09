@@ -1212,3 +1212,25 @@ export function diMaxFunktion(p: Welle): ((x: number) => number) | undefined {
     return maxInnendurchmesser(Mv, sigmaZul, aussendurchmesserBei(k, x));
   };
 }
+
+/** true, wenn der Standardwert auf der Wellenseite gerade als Eingabe zu sehen ist */
+export function welleSichtbar(p: Welle, k: string): boolean {
+  if (k.startsWith('eigenerWerkstoff.')) return p.werkstoffName === 'eigener';
+  if (k === 'lastkollektiv') return !!p.lastkollektiv;
+  return true;
+}
+
+/** true, wenn der Standardwert der Nachweis-Einstellungen gerade als Eingabe zu sehen ist */
+export function einstellungSichtbar(p: Welle, k: string): boolean {
+  const e = p.nachweis;
+  if (k === 'Smin' || k === 'ermuedung') return true;
+  if (e.ermuedung !== 'teil4') return false;
+  if (k === 'NL') return e.NLQuelle === 'eigen';
+  if (k === 'parameter.DM') return !!p.lastkollektiv;
+  return true;
+}
+
+/** Module, die die Drehzahl brauchen: Lagerung, Radial-Wellendichtringe, Verformung (biegekritische Drehzahl) */
+export function drehzahlNoetig(p: Welle): boolean {
+  return !!p.lagerung || !!p.verformung || !!p.gestaltung?.abschnitte.some((a) => a.art === 'dichtung' && a.rwdr);
+}

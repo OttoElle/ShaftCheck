@@ -6,11 +6,12 @@ import { useState, type ReactNode } from 'react';
 import { kontur } from '../core';
 import { entwurfKennwerte, istDynamisch, lagerMax } from './EntwurfView';
 import { fmt } from './format';
-import { gestaltungAnlegen, gestaltungLoeschen } from './GestaltungView';
+import { gestaltungAlleHinweise, gestaltungAnlegen, gestaltungLoeschen, zuDuenn } from './GestaltungView';
 import { Icon, type IconName } from './Icons';
 import { kerbLabel, ZEIT_LABEL } from './labels';
 import {
   deffWirksam,
+  dStrichFunktion,
   exportiere,
   gestaltungKerbstellen,
   loeseEntwurf,
@@ -132,7 +133,7 @@ function modulMeta(p: Welle, m: Modul): ReactNode {
 }
 
 /** Prüfstellen eines Moduls (RWDR gehören zur Gestaltung) */
-const PRUEF_MODUL: Partial<Record<Modul, Pruefstelle['modul']>> = { lagerung: 'lagerung', verbindungen: 'verbindungen', gestaltung: 'gestaltung', verformung: 'verformung', nachweis: 'nachweis' };
+const PRUEF_MODUL: Partial<Record<Modul, Pruefstelle['modul']>> = { grunddaten: 'grunddaten', lagerung: 'lagerung', verbindungen: 'verbindungen', gestaltung: 'gestaltung', verformung: 'verformung', nachweis: 'nachweis' };
 function modulPruefstellen(p: Welle, m: Modul): Pruefstelle[] {
   const k = PRUEF_MODUL[m];
   return k && angelegt(p, m) ? pruefstellen(p).filter((x) => x.modul === k) : [];
@@ -142,6 +143,28 @@ function modulPruefstellen(p: Welle, m: Modul): Pruefstelle[] {
 function ModulStatus({ p, m }: { p: Welle; m: Modul }) {
   const s = zusammenfassung(modulPruefstellen(p, m));
   return <StatusBadge status={s.status} anzahl={s.anzahl} n={s.n} />;
+}
+
+/** Hinweise eines Moduls, die kein Nachweis sind (Gestaltungsregeln, d′ unterschritten): als Marke auf der Karte */
+function modulHinweise(p: Welle, m: Modul): string[] {
+  const g = p.gestaltung;
+  if (m !== 'gestaltung' || !g) return [];
+  const d = zuDuenn(g, dStrichFunktion(p));
+  const duenn = kontur(g.abschnitte).filter((s) => d.has(s.abschnitt.id));
+  return [
+    ...duenn.map((s) => `${s.abschnitt.name}: dünner als d′`),
+    ...gestaltungAlleHinweise(p, g).map((h) => h.text),
+  ];
+}
+
+function HinweisMarke({ p, m }: { p: Welle; m: Modul }) {
+  const h = modulHinweise(p, m);
+  if (!h.length) return null;
+  return (
+    <span className="badge std" title={h.join('\n')}>
+      {h.length} Hinweis{h.length === 1 ? '' : 'e'}
+    </span>
+  );
 }
 
 /** höchste Auslastung eines Moduls als Zusatz in der Kopfzeile */
@@ -254,6 +277,7 @@ function ModulKarte({ p, m, set }: { p: Welle; m: (typeof MODULE)[number]; set: 
           <span className="fold-meta">{da ? modulMeta(p, m.key) : m.zweck}</span>
         </button>
         <div className="qs-status">
+          {da && <HinweisMarke p={p} m={m.key} />}
           <ModulStatus p={p} m={m.key} />
           {da ? (
             <a className="button" href={href(p.id, m.key)}>

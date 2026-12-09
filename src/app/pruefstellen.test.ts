@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { beispielWelle } from './beispiel';
-import { offenePruefstellen, pruefstellen, zusammenfassung } from './pruefstellen';
+import { grunddatenPruefstellen, offenePruefstellen, pruefstellen, zusammenfassung } from './pruefstellen';
+import { neueWelle } from './model';
 
 describe('Prüfstellen', () => {
   it('sammelt Lager, Verbindungen und Querschnitte des Beispiels mit Status und Auslastung', () => {
@@ -35,6 +36,15 @@ describe('Prüfstellen', () => {
     expect(offen.every((x) => x.status === 'unvollstaendig' && x.auslastung! > 1 / 1.5 - 1e-9)).toBe(true);
     const z = zusammenfassung(pruefstellen(p).filter((x) => x.modul === 'nachweis'));
     expect(z.status).toBe('unvollstaendig');
+  });
+
+  it('Grunddaten: fehlende Drehzahl nur, wenn ein Modul sie braucht; offene Standardwerte zählen zum Gesamtstatus', () => {
+    const b = beispielWelle();
+    expect(grunddatenPruefstellen(b)).toEqual([]);
+    expect(grunddatenPruefstellen({ ...b, drehzahl: undefined })[0]).toMatchObject({ status: 'unvollstaendig', fehler: 'Drehzahl fehlt' });
+    const neu = neueWelle();
+    expect(grunddatenPruefstellen({ ...neu, drehzahl: undefined })[0]?.status).toBe('standard');
+    expect(zusammenfassung(pruefstellen(neu)).status).toBe('standard');
   });
 
   it('fasst mit dem schlechtesten Status und der höchsten Auslastung zusammen', () => {
