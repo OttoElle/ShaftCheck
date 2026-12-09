@@ -356,29 +356,39 @@ export function groessterDurchmesser(abschnitte: Abschnitt[]): number {
 }
 
 /**
- * Kerbstellen der Gestaltung. `mb` liefert das Biegemoment an der Stelle x und dient nur dazu, bei ausgedehnten
+ * Beanspruchung entlang der Welle zur Wahl der ungünstigsten Stelle ausgedehnter Kerben (z. B. Vergleichsmoment aus M_b und T).
+ * `stellen` sind die Lastangriffspunkte: Dort springen T und der Momentenverlauf, deshalb werden sie zusätzlich zum Raster geprüft.
+ */
+export type Beanspruchung = ((x: number) => number) & { stellen?: readonly number[] };
+
+/**
+ * Kerbstellen der Gestaltung. `mb` liefert die Beanspruchung an der Stelle x und dient nur dazu, bei ausgedehnten
  * Kerben (Passfedernut, Nabensitz) die ungünstigste Stelle zu wählen; ohne `mb` wird das rechte Ende genommen.
  */
 const fmtZ = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 2 });
 
-export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number, bohrungen?: Bohrungen): Kerbstelle[] {
+export function kerbstellen(abschnitte: Abschnitt[], mb?: Beanspruchung, bohrungen?: Bohrungen): Kerbstelle[] {
   const k = kontur(abschnitte);
   const laenge = k.length ? k[k.length - 1].x1 : 0;
   const out: Omit<Kerbstelle, 'di'>[] = [];
-  // bei gleichem Moment gewinnt die zuerst geprüfte Stelle; vonRechts: vom rechten Ende her prüfen
+  // bei gleichem Wert gewinnt die zuerst geprüfte Stelle; vonRechts: vom rechten Ende her prüfen.
+  // Lastangriffspunkte im Bereich werden zusätzlich geprüft, damit kein Sprung von M_b oder T zwischen zwei Rasterpunkte fällt.
   const ungunst = (x0: number, x1: number, vonRechts = false) => {
     if (!mb) return x1;
     let best = x1;
     let bv = -Infinity;
-    for (let j = 0; j <= 40; j++) {
-      const i = vonRechts ? 40 - j : j;
-      const x = x0 + ((x1 - x0) * i) / 40;
+    const pruefe = (x: number) => {
       const v = Math.abs(mb(x));
       if (v > bv + 1e-9) {
         bv = v;
         best = x;
       }
+    };
+    for (let j = 0; j <= 40; j++) {
+      const i = vonRechts ? 40 - j : j;
+      pruefe(x0 + ((x1 - x0) * i) / 40);
     }
+    for (const x of mb.stellen ?? []) if (x > x0 && x < x1) pruefe(x);
     return best;
   };
 

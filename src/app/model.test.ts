@@ -200,6 +200,19 @@ describe('Geometrie aus der Gestaltung', () => {
     expect(w.lasten.Mb.wert).toBeCloseTo(l.lasten.Mb.wert, 9);
   });
 
+  it('Passfedernuten mit Lastangriff im Nutbereich werden mit Torsion nachgewiesen (Zahnrad und Kupplung)', () => {
+    const p = beispielBasis();
+    const nuten = gestaltungKerbstellen(p).filter((kk) => kk.notch.kind === 'passfeder');
+    expect(nuten).toHaveLength(2);
+    for (const k of nuten) {
+      const l = entwurfsLasten(p, k.x);
+      if ('fehler' in l) throw new Error(l.fehler);
+      expect(Math.abs(l.schnitt.T)).toBeCloseTo(200, 6);
+    }
+    // Ritzel bei x = 200 liegt in der Nut 185 … 215: maßgebend ist der Lastangriffspunkt selbst (größtes M_b mit vollem T)
+    expect(nuten[1].x).toBeCloseTo(200, 6);
+  });
+
   it('meldet eine verlorene Kerbstelle und ignoriert die Verknüpfung ohne Gestaltung', async () => {
     const { neueGestaltung, geoFehler } = await import('./model');
     const p = { ...basis, gestaltung: neueGestaltung(basis) };

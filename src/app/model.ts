@@ -17,6 +17,7 @@ import {
   type Schnittgroessen,
   type Abschnitt,
   type Kerbstelle,
+  type Beanspruchung,
   kerbstellen,
   glatteStellen,
   aussendurchmesserBei,
@@ -223,7 +224,7 @@ export interface EntwurfLoesung {
  * Ein unverändertes Entwurfs- bzw. Gestaltungsobjekt liefert deshalb immer dasselbe Ergebnis.
  */
 const entwurfCache = new WeakMap<Entwurf, { ergebnis?: EntwurfLoesung; fehler?: string }>();
-const kerbstellenCache = new WeakMap<Gestaltung, { entwurf?: Entwurf; kerbstellen: Kerbstelle[] }>();
+const kerbstellenCache = new WeakMap<Gestaltung, { entwurf?: Entwurf; art: Welle['art']; kerbstellen: Kerbstelle[] }>();
 const glattCache = new WeakMap<Gestaltung, { entwurf?: Entwurf; art: BauteilArt; stellen: Kerbstelle[] }>();
 const vorabCache = new WeakMap<Welle, VorabStelle[]>();
 
@@ -374,14 +375,27 @@ export function mbFunktion(p: Welle): ((x: number) => number) | undefined {
   return (x) => Math.max(l.spitze.amStelle(x).Mb, l.minus.amStelle(x).Mb);
 }
 
+/**
+ * Beanspruchung zur Wahl der ungünstigsten Stelle ausgedehnter Kerben: Vergleichsmoment √(M_b² + 0,75·T²) (Achse: M_b),
+ * größter Wert im Lastzyklus, mit den Lastangriffspunkten des Entwurfs als zusätzliche Prüfstellen.
+ */
+export function beanspruchungFunktion(p: Welle): Beanspruchung | undefined {
+  const l = p.entwurf ? loeseEntwurf(p.entwurf).ergebnis : undefined;
+  if (!l) return undefined;
+  const mv = (q: Schnittgroessen) => (p.art === 'achse' ? q.Mb : Math.sqrt(q.Mb ** 2 + 0.75 * q.T ** 2));
+  const f: Beanspruchung = (x) => Math.max(mv(l.spitze.amStelle(x)), mv(l.minus.amStelle(x)));
+  f.stellen = l.spitze.stellen;
+  return f;
+}
+
 /** Kerbstellen der Gestaltung, bei vorhandenem Entwurf an der ungünstigsten Stelle ausgedehnter Kerben */
 export function gestaltungKerbstellen(p: Welle): Kerbstelle[] {
   const g = p.gestaltung;
   if (!g) return [];
   const c = kerbstellenCache.get(g);
-  if (c && c.entwurf === p.entwurf) return c.kerbstellen;
-  const ks = kerbstellen(g.abschnitte, mbFunktion(p), g.bohrungen);
-  kerbstellenCache.set(g, { entwurf: p.entwurf, kerbstellen: ks });
+  if (c && c.entwurf === p.entwurf && c.art === p.art) return c.kerbstellen;
+  const ks = kerbstellen(g.abschnitte, beanspruchungFunktion(p), g.bohrungen);
+  kerbstellenCache.set(g, { entwurf: p.entwurf, art: p.art, kerbstellen: ks });
   return ks;
 }
 
@@ -650,7 +664,7 @@ export function beispielBasis(): Welle {
   };
   const p: Welle = { ...p0, entwurf: { ...p0.entwurf!, standard: entwurfStandard(p0.entwurf!) }, gestaltung: { abschnitte: beispielAbschnitte() } };
   const mb = mbFunktion(p);
-  const ks = kerbstellen(p.gestaltung!.abschnitte, mb, p.gestaltung!.bohrungen);
+  const ks = kerbstellen(p.gestaltung!.abschnitte, beanspruchungFunktion(p), p.gestaltung!.bohrungen);
   // Querschnitt an der Kerbstelle mit dem größten Biegemoment
   const k = ks.reduce<(typeof ks)[number] | undefined>((m, x) => (!m || (mb ? mb(x.x) / x.d ** 3 > mb(m.x) / m.d ** 3 : false) ? x : m), undefined);
   if (!k) return p;

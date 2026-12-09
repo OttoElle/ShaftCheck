@@ -60,6 +60,13 @@ describe('Kerbstellen', () => {
     expect(k.find((s) => s.id === 'Zapfen:passfeder:0')!.x).toBeCloseTo(20, 6);
   });
 
+  it('prüft Lastangriffspunkte zwischen den Rasterpunkten mit (Sprung von T an einem Zahnrad)', () => {
+    // Passfedernut 5 … 45; das Moment wird bei x = 17,3 eingeleitet (kein Rasterpunkt) und ist nur dort am größten
+    const mb = Object.assign((x: number) => (Math.abs(x - 17.3) < 1e-9 ? 500 : 100), { stellen: [17.3, 200] });
+    const k = kerbstellen(welle, mb);
+    expect(k.find((s) => s.id === 'Zapfen:passfeder:0')!.x).toBeCloseTo(17.3, 6);
+  });
+
   it('ist nach x sortiert', () => {
     const xs = ks.map((k) => k.x);
     expect([...xs].sort((a, b) => a - b)).toEqual(xs);
