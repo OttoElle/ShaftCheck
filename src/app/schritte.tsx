@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icons';
 
 /**
@@ -34,7 +34,7 @@ export function KompaktWert({ label, children, quelle }: { label?: ReactNode; ch
 
 export interface SchrittInfo {
   titel: string;
-  /** Schritt erledigt (Haken in der Schrittleiste) */
+  /** Schritt durchlaufen und vollständig (Haken in der Schrittleiste, sofern keine Standardwerte offen sind) */
   fertig: boolean;
   /** Anzahl ungeprüfter Standardwerte (gelber Punkt) */
   offen?: number;
@@ -59,9 +59,22 @@ export function Schrittfolge(props: {
 }) {
   const { schritte, aktiv } = props;
   const n = schritte.length;
-  const fertig = schritte.filter((s) => s.fertig).length;
+  // Haken nur für vollständige Schritte ohne ungeprüfte Standardwerte; sonst Nummer (und gelber Punkt)
+  const erledigt = (s: SchrittInfo) => s.fertig && !(s.offen ?? 0);
+  const fertig = schritte.filter(erledigt).length;
+  // Beim Schrittwechsel an den Anfang der Karte, wenn er oberhalb des Bildschirms liegt (z. B. nach „Weiter“ unten)
+  const ref = useRef<HTMLDivElement>(null);
+  const erster = useRef(true);
+  useEffect(() => {
+    if (erster.current) {
+      erster.current = false;
+      return;
+    }
+    const el = ref.current?.closest('.card') ?? ref.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [aktiv]);
   return (
-    <div className="wizard">
+    <div className="wizard" ref={ref}>
       <nav className="stepper" aria-label="Schritte">
         <div className="progress" aria-label={`${fertig} von ${n} Schritten erledigt`}>
           <div className="progress-bar" style={{ width: `${(fertig / n) * 100}%` }} />
@@ -72,8 +85,8 @@ export function Schrittfolge(props: {
         <ol>
           {schritte.map((s, i) => (
             <li key={s.titel}>
-              <button className={[i === aktiv ? 'active' : '', s.fertig ? 'done' : ''].join(' ')} onClick={() => props.onWahl(i)}>
-                <span className="step-nr">{s.fertig ? '✓' : i + 1}</span>
+              <button className={[i === aktiv ? 'active' : '', erledigt(s) ? 'done' : ''].join(' ')} onClick={() => props.onWahl(i)}>
+                <span className="step-nr">{erledigt(s) ? '✓' : i + 1}</span>
                 <span>{s.titel}</span>
                 {(s.offen ?? 0) > 0 && <span className="std-dot" title={`${s.offen} ungeprüfte Standardwerte`} />}
               </button>

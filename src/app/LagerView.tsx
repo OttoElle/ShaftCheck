@@ -182,12 +182,20 @@ function lSchrittVon(k: string): LSchritt {
   if (['anordnung', 'festlager', 'KA', 'stossfaktor'].includes(k)) return 'lasten';
   return 'anf';
 }
+/** leere Katalogwerte eines Lagers */
+function leereLagerwerte(l: NonNullable<Welle['lagerung']>, k: 'A' | 'B'): string[] {
+  return [!(l[k].C > 0) && 'C', !(l[k].C0 > 0) && 'C0', !(l[k].D > 0) && 'D', l.rechnung === 'erweitert' && !(l[k].Cu > 0) && 'Cu'].filter(Boolean) as string[];
+}
+
 function lagerSchritte(p: Welle): SchrittInfo[] {
   const l = p.lagerung!;
   const offen = offeneStandardKeys(l.standard, l, lagerStandardPasst(p, l));
   const r = lagerErgebnis(p);
   const weiter = l.fortschritt ?? -1;
-  return L_SCHRITTE.map((id, i) => ({ titel: L_TITEL[id], fertig: weiter >= i && (id !== 'ergebnis' || (!!r && !r.fehler)), offen: offen.filter((k) => lSchrittVon(k) === id).length }));
+  // vollständig: Lasten mit Drehzahl, Lager ohne leere Katalogwerte und ohne Fehler, Ergebnis berechnet
+  const vollstaendig = (id: LSchritt) =>
+    id === 'A' || id === 'B' ? !leereLagerwerte(l, id).length && !r?.[id].fehler.length : id === 'lasten' ? p.drehzahl! > 0 : id === 'ergebnis' ? !!r && !r.fehler : true;
+  return L_SCHRITTE.map((id, i) => ({ titel: L_TITEL[id], fertig: weiter >= i && vollstaendig(id), offen: offen.filter((k) => lSchrittVon(k) === id).length }));
 }
 
 /** Bearbeitungsseite des Moduls Lager (setzt eine angelegte Lagerung voraus): eine Schrittkarte, nach „Fertig“ kompakt */
@@ -627,7 +635,7 @@ function GestaltungUebernahme({ p, set }: { p: Welle; set: (patch: Partial<Welle
  */
 function FehlendeLagerwerte({ p, r }: { p: Welle; r: NonNullable<ReturnType<typeof lagerErgebnis>> }) {
   const l = p.lagerung!;
-  const leer = (k: 'A' | 'B') => [!(l[k].C > 0) && 'C', !(l[k].C0 > 0) && 'C0', !(l[k].D > 0) && 'D', l.rechnung === 'erweitert' && !(l[k].Cu > 0) && 'Cu'].filter(Boolean) as string[];
+  const leer = (k: 'A' | 'B') => leereLagerwerte(l, k);
   const fehlt: string[] = [];
   if (!(p.drehzahl! > 0)) fehlt.push('Drehzahl n');
   for (const k of ['A', 'B'] as const) if (leer(k).length) fehlt.push(`Lager ${k}: ${leer(k).join(', ')}`);
