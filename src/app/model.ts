@@ -1234,3 +1234,18 @@ export function einstellungSichtbar(p: Welle, k: string): boolean {
 export function drehzahlNoetig(p: Welle): boolean {
   return !!p.lagerung || !!p.verformung || !!p.gestaltung?.abschnitte.some((a) => a.art === 'dichtung' && a.rwdr);
 }
+
+/**
+ * Drehmomente ausgleichen: Die Last `id` (Moment oder Zahnrad) übernimmt den Rest, sodass sich alle Drehmomente aufheben.
+ * Der Rest wird mit den eingegebenen Höchstwerten gerechnet, so wie in der Warnung des Entwurfs.
+ */
+export function momentAusgleichen(e: Entwurf, id: string): Entwurf {
+  let neu = e;
+  // zwei Durchgänge genügen; beim Zahnrad ist das Moment um die Achse T selbst
+  for (let i = 0; i < 2; i++) {
+    const r = balken({ xA: neu.xA, xB: neu.xB, festlager: neu.festlager }, einzellasten(neu)).restmoment;
+    if (Math.abs(r) < 1e-9) break;
+    neu = { ...neu, lasten: neu.lasten.map((l) => (l.id === id && (l.art === 'moment' || l.art === 'zahnrad') ? { ...l, T: Math.round((l.T - r) * 1000) / 1000 } : l)) };
+  }
+  return neu;
+}

@@ -1,6 +1,7 @@
 /**
  * Ergebnisblock aller Module nach einem Muster:
- * Kriterien (Ist, Soll, Auslastung, Status) → Befunde → Diagramme → Hinweise → Daraus berechnet (eingeklappt).
+ * Kriterien (Ist, Soll, Auslastung, Status) → Befunde → Hinweise → Kernwerte → Diagramme → Daraus berechnet (eingeklappt).
+ * Warnungen und Kernwerte stehen vor den Diagrammen, damit man sie ohne Scrollen sieht.
  */
 import { useState, type ReactNode } from 'react';
 import { ImBerechnet } from './Derived';
@@ -93,7 +94,7 @@ function Berechnet({ children }: { children: ReactNode }) {
 }
 
 /** Ergebnisblock in fester Reihenfolge */
-export function Ergebnis(props: { kriterien: Kriterium[]; befunde?: Befund[]; berechnet?: ReactNode; diagramme?: ReactNode; hinweise?: Hinweis[] }) {
+export function Ergebnis(props: { kriterien: Kriterium[]; befunde?: Befund[]; berechnet?: ReactNode; diagramme?: ReactNode; hinweise?: Hinweis[]; /** Hauptergebnis ohne Kriterium (z. B. Lagerkräfte im Entwurf) */ kernwerte?: ReactNode }) {
   if (useKompakt()) {
     // kompakt: maßgebendes Kriterium und die wirksamste Hilfe in einer Zeile
     const m = massgebendesKriterium(props.kriterien);
@@ -113,8 +114,9 @@ export function Ergebnis(props: { kriterien: Kriterium[]; befunde?: Befund[]; be
     <div className="ergebnis">
       <KriterienTabelle kriterien={props.kriterien} />
       {props.befunde && <Befunde befunde={props.befunde} />}
-      {props.diagramme}
       {props.hinweise && <Hinweise liste={props.hinweise} />}
+      {props.kernwerte}
+      {props.diagramme}
       {props.berechnet && <Berechnet>{props.berechnet}</Berechnet>}
     </div>
   );

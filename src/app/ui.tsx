@@ -10,7 +10,7 @@ import { geaenderteStandardKeys, offeneStandardKeys, ohne, zuruecksetzen, type S
 export function StandardTag({ marke }: { marke?: StandardMarke }) {
   if (!marke?.aktiv) return null;
   return (
-    <button type="button" className="std-tag" title="Standardwert, noch nicht geprüft. Klicken, um ihn zu übernehmen." onClick={marke.ok}>
+    <button type="button" tabIndex={-1} className="std-tag" title="Standardwert, noch nicht geprüft. Klicken, um ihn zu übernehmen." onClick={marke.ok}>
       Std
     </button>
   );
@@ -21,7 +21,7 @@ export function ZurueckKnopf({ marke }: { marke?: StandardMarke }) {
   if (!marke?.zurueck) return null;
   const { text, setze } = marke.zurueck;
   return (
-    <button type="button" className="std-zurueck" title={`Auf den Standardwert${text ? ` (${text})` : ''} zurücksetzen`} aria-label="Auf Standardwert zurücksetzen" onClick={setze}>
+    <button type="button" tabIndex={-1} className="std-zurueck" title={`Auf den Standardwert${text ? ` (${text})` : ''} zurücksetzen`} aria-label="Auf Standardwert zurücksetzen" onClick={setze}>
       ↺ Std
     </button>
   );
@@ -117,7 +117,7 @@ export function Field(props: {
     <div id={props.anker ? ankerId(props.anker) : undefined} className={['field', tabOffen ? 'field-wide' : '', props.standard?.aktiv ? 'std' : ''].filter(Boolean).join(' ')} ref={ref}>
       <div className="field-label">
         <label htmlFor={id}>{props.label}</label>
-        {props.hint && <InfoButton open={open} onClick={toggle} />}
+        {props.hint && <InfoButton open={open} onClick={toggle} ausTab />}
       </div>
       <div className="field-input">
         <span className={props.unit ? 'eingabe mit-unit' : 'eingabe'} style={unitStil}>
@@ -127,7 +127,7 @@ export function Field(props: {
             {props.tags}
             {props.optional && <Optional />}
             {props.tabelle && (
-              <button type="button" className={tabOffen ? 'table-btn open' : 'table-btn'} aria-expanded={tabOffen} title="Wert aus Tabelle wählen" onClick={() => setTabOffen(!tabOffen)}>
+              <button type="button" tabIndex={-1} className={tabOffen ? 'table-btn open' : 'table-btn'} aria-expanded={tabOffen} title="Wert aus Tabelle wählen" onClick={() => setTabOffen(!tabOffen)}>
                 Tab.
               </button>
             )}
@@ -434,7 +434,7 @@ export function BildWahl<T extends string>(props: {
     <div className={['field', props.breit ? 'field-wide' : '', props.standard?.aktiv ? 'std' : ''].filter(Boolean).join(' ')} ref={ref}>
       <div className="field-label">
         <span className="bild-label">{props.label}</span>
-        {props.hint && <InfoButton open={open} onClick={toggle} />}
+        {props.hint && <InfoButton open={open} onClick={toggle} ausTab />}
         <ZurueckKnopf marke={props.standard} />
         <StandardTag marke={props.standard} />
       </div>
@@ -479,7 +479,7 @@ export function Checkbox(props: { label: ReactNode; checked: boolean; onChange: 
         <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
         {props.label}
       </label>
-      {props.hint && <InfoButton open={open} onClick={toggle} />}
+      {props.hint && <InfoButton open={open} onClick={toggle} ausTab />}
       <ZurueckKnopf marke={props.standard} />
       <StandardTag marke={props.standard} />
       {props.hint && open && <div className={rechts ? 'hint pop rechts' : 'hint pop'}>{props.hint}</div>}

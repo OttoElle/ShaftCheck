@@ -177,7 +177,7 @@ export function balken(lagerung: Lagerung, lasten: Einzellast[]): Balkenergebnis
   const restmoment = lasten.reduce((s, l) => s + hebel(l).Mx, 0);
   if (Math.abs(restmoment) > 1e-6 * Math.max(1, ...lasten.map((l) => Math.abs(hebel(l).Mx)))) {
     hinweise.push(
-      `Die eingeleiteten und abgegebenen Drehmomente heben sich nicht auf (Rest ${restmoment.toFixed(1)} Nm). ` +
+      `Die eingeleiteten und abgegebenen Drehmomente heben sich nicht auf (Rest ${restmoment.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Nm). ` +
         'Prüfe Vorzeichen und Beträge der Drehmomente.',
     );
   }

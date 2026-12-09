@@ -438,3 +438,18 @@ describe('Betrieb nach DIN 743-4', () => {
     expect(r.fehler).toMatch(/Lastkollektiv/);
   });
 });
+
+describe('Drehmomente ausgleichen', () => {
+  it('die gewählte Last übernimmt den Rest (Moment und Zahnrad)', async () => {
+    const { momentAusgleichen } = await import('./model');
+    const e0 = beispielBasis().entwurf!;
+    const e = { ...e0, lasten: e0.lasten.map((l) => (l.art === 'moment' ? { ...l, T: 400 } : l)) };
+    expect(loeseEntwurf(e).ergebnis!.spitze.restmoment).not.toBeCloseTo(0, 3);
+    for (const l of e.lasten) {
+      const neu = momentAusgleichen(e, l.id);
+      expect(loeseEntwurf(neu).ergebnis!.spitze.restmoment).toBeCloseTo(0, 3);
+    }
+    const anKupplung = momentAusgleichen(e, e.lasten.find((l) => l.art === 'moment')!.id);
+    expect((anKupplung.lasten.find((l) => l.art === 'moment') as { T: number }).T).toBeCloseTo(200, 6);
+  });
+});

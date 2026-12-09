@@ -6,9 +6,10 @@ import { useKompakt } from './schritte';
  */
 
 /** ⓘ-Symbol, das einen Hinweis aufklappt */
-export function InfoButton({ open, onClick }: { open: boolean; onClick: () => void }) {
+/** ausTab: nicht in der Tab-Reihenfolge (ⓘ an Eingabefeldern, damit Tab von Feld zu Feld springt) */
+export function InfoButton({ open, onClick, ausTab }: { open: boolean; onClick: () => void; ausTab?: boolean }) {
   return (
-    <button type="button" className={open ? 'info-btn open' : 'info-btn'} aria-expanded={open} aria-label="Erklärung anzeigen" title="Erklärung" onClick={onClick}>
+    <button type="button" tabIndex={ausTab ? -1 : undefined} className={open ? 'info-btn open' : 'info-btn'} aria-expanded={open} aria-label="Erklärung anzeigen" title="Erklärung" onClick={onClick}>
       i
     </button>
   );

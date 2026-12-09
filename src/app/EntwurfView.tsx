@@ -17,6 +17,7 @@ import {
   uid,
   ZEITANTEILE,
   einzellasten,
+  momentAusgleichen,
   type Entwurf,
   type EntwurfLast,
   type EntwurfLoesung,
@@ -199,15 +200,36 @@ export function EntwurfSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>
           {ergebnis && kw && (
             <Ergebnis
               kriterien={[]}
-              berechnet={
+              kernwerte={
                 <>
                   <h3>Lagerkräfte (Höchstwerte, ohne K<sub>A</sub>)</h3>
                   <Lagerkraefte l={ergebnis} dynamisch={istDynamisch(e)} />
-                  <DerivedBar items={entwurfItems(p, e, ergebnis, kw)} />
                 </>
               }
+              berechnet={<DerivedBar items={entwurfItems(p, e, ergebnis, kw)} />}
               diagramme={<Verlaeufe p={p} e={e} l={ergebnis} />}
-              hinweise={ergebnis.hinweise.map((text) => ({ art: 'warn' as const, text }))}
+              hinweise={[
+                ...ergebnis.hinweise.map((text) => ({ art: 'warn' as const, text })),
+                ...(ergebnis.spitze.hinweise.some((h) => h.includes('heben sich nicht auf'))
+                  ? [
+                      {
+                        art: 'warn' as const,
+                        text: (
+                          <span className="actions">
+                            Ausgleichen an:
+                            {e.lasten
+                              .filter((l) => l.art !== 'kraft' && l.T !== 0)
+                              .map((l) => (
+                                <button key={l.id} title={`${l.name} übernimmt den Rest, sodass sich die Drehmomente aufheben`} onClick={() => setE(momentAusgleichen(e, l.id))}>
+                                  {l.name}
+                                </button>
+                              ))}
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
             />
           )}
           </Bereiche>
